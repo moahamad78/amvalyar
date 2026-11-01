@@ -1,0 +1,27 @@
+{
+	email {$LETSENCRYPT_EMAIL}
+}
+
+# TLS certificates are issued automatically after both DNS records point to
+# this server. Until then Caddy keeps retrying safely and the application is
+# still available to the internal Docker network for migration checks.
+amvalyar.ir, www.amvalyar.ir {
+	encode zstd gzip
+
+	@health path /up /health/ready
+	header @health Cache-Control "no-store"
+	header {
+		# Keep health endpoints cache-free for external uptime monitors.
+		-Server
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	}
+
+	reverse_proxy app:80
+
+	log {
+		output stdout
+		format console
+	}
+}
