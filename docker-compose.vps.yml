@@ -9,7 +9,9 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-amvalyar}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      # PostgreSQL 18+ stores each major release below this directory. Mounting
+      # the old /var/lib/postgresql/data path makes the image refuse to start.
+      - postgres-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 10s
