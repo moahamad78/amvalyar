@@ -7,7 +7,7 @@
 
 - `caddy`: ورودی HTTPS و گواهی TLS خودکار
 - `app`: Laravel/Apache و زمان‌بند برنامه
-- `postgres`: پایگاه‌داده PostgreSQL 16
+- `postgres`: پایگاه‌داده PostgreSQL 18
 - Docker volumes: دادهٔ PostgreSQL، تصاویر و فایل‌های برنامه و گواهی‌ها
 
 فقط پورت‌های 80 و 443 از بیرون منتشر می‌شوند. PostgreSQL و اپلیکیشن مستقیماً

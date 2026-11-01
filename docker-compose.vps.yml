@@ -1,6 +1,8 @@
 services:
   postgres:
-    image: postgres:16-alpine
+    # Keep the major version aligned with the current Render source database
+    # so a pg_dump/pg_restore migration is not exposed to version skew.
+    image: postgres:18-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-amvalyar}
