@@ -59,7 +59,15 @@ final class KimiaPolyesterDemoProvisioningTest extends TestCase
         $this->assertSame(1100, DB::table('asset_transactions')->where('company_id', $company->id)->count());
         $this->assertSame(1000, DB::table('asset_transactions')->where('company_id', $company->id)->where('description', 'like', 'تحویل اولیه دمو طبق KPQ-FI-FO-005%')->count());
         $this->assertSame(20, DB::table('assets')->where('company_id', $company->id)->where('custody_employee_id', DB::table('employees')->where('company_id', $company->id)->orderBy('id')->value('id'))->count());
-        $this->assertSame(4, DB::table('workflows')->where('company_id', $company->id)->where('is_default', true)->count());
+        $this->assertSame(5, DB::table('workflows')->where('company_id', $company->id)->where('is_default', true)->count());
+        $repairWorkflow = DB::table('workflows')
+            ->where('company_id', $company->id)
+            ->where('process_type', 'asset_repair')
+            ->where('is_active', true)
+            ->where('is_default', true)
+            ->first();
+        $this->assertNotNull($repairWorkflow);
+        $this->assertSame(3, DB::table('workflow_steps')->where('workflow_id', $repairWorkflow->id)->count());
         $this->assertSame(8, DB::table('asset_category_approval_routes')->where('company_id', $company->id)->count());
     }
 

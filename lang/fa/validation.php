@@ -1,0 +1,40 @@
+<?php
+
+return [
+    'accepted' => ':attribute باید پذیرفته شود.',
+    'array' => ':attribute باید به‌صورت فهرست باشد.',
+    'between' => [
+        'numeric' => ':attribute باید بین :min و :max باشد.',
+        'file' => 'حجم :attribute باید بین :min تا :max کیلوبایت باشد.',
+        'string' => ':attribute باید بین :min تا :max نویسه باشد.',
+        'array' => ':attribute باید بین :min تا :max مورد داشته باشد.',
+    ],
+    'boolean' => ':attribute باید درست یا نادرست باشد.',
+    'confirmed' => 'تأیید :attribute با مقدار واردشده یکسان نیست.',
+    'date' => ':attribute تاریخ معتبر نیست.',
+    'email' => ':attribute باید یک نشانی ایمیل معتبر باشد.',
+    'exists' => ':attribute انتخاب‌شده معتبر نیست.',
+    'file' => ':attribute باید فایل باشد.',
+    'image' => ':attribute باید تصویر معتبر باشد.',
+    'in' => ':attribute انتخاب‌شده معتبر نیست.',
+    'integer' => ':attribute باید عدد صحیح باشد.',
+    'max' => [
+        'numeric' => ':attribute نباید بیشتر از :max باشد.',
+        'file' => 'حجم :attribute نباید بیشتر از :max کیلوبایت باشد.',
+        'string' => ':attribute نباید بیشتر از :max نویسه باشد.',
+        'array' => ':attribute نباید بیشتر از :max مورد داشته باشد.',
+    ],
+    'min' => [
+        'numeric' => ':attribute باید حداقل :min باشد.',
+        'file' => 'حجم :attribute باید حداقل :min کیلوبایت باشد.',
+        'string' => ':attribute باید حداقل :min نویسه باشد.',
+        'array' => ':attribute باید حداقل :min مورد داشته باشد.',
+    ],
+    'numeric' => ':attribute باید عدد باشد.',
+    'required' => 'وارد کردن :attribute الزامی است.',
+    'string' => ':attribute باید متن باشد.',
+    'unique' => ':attribute قبلاً ثبت شده است.',
+    'uploaded' => 'بارگذاری :attribute انجام نشد. حجم و فرمت فایل را بررسی کنید و اگر مشکل ادامه داشت با مسئول سامانه تماس بگیرید.',
+    'url' => ':attribute باید نشانی اینترنتی معتبر باشد.',
+    'attributes' => [],
+];

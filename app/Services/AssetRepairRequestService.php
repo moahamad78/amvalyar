@@ -94,13 +94,13 @@ final class AssetRepairRequestService
 
             if ($locked->status !== AssetRepairRequest::STATUS_DRAFT) {
                 throw ValidationException::withMessages([
-                    'repair_request' => 'Only draft repair requests can be submitted.',
+                    'repair_request' => 'فقط درخواست تعمیر در وضعیت پیش‌نویس قابل ارسال است. صفحه را به‌روزرسانی کنید؛ اگر وضعیت درخواست نامشخص است با مسئول سامانه تماس بگیرید.',
                 ]);
             }
 
             if ($locked->workflow_instance_id !== null) {
                 throw ValidationException::withMessages([
-                    'workflow' => 'This repair request is already linked to a workflow.',
+                    'workflow' => 'برای این درخواست قبلاً گردش‌کار ایجاد شده است. از ثبت یا ارسال دوباره خودداری کنید و وضعیت را در کارهای من بررسی کنید.',
                 ]);
             }
 
@@ -111,7 +111,7 @@ final class AssetRepairRequestService
 
             if ((int) $asset->company_id !== (int) $locked->company_id) {
                 throw ValidationException::withMessages([
-                    'asset' => 'Asset company does not match repair request company.',
+                    'asset' => 'شرکت دارایی با شرکت درخواست تعمیر یکسان نیست. این مورد نیاز به بررسی مسئول سامانه دارد.',
                 ]);
             }
 
@@ -137,7 +137,7 @@ final class AssetRepairRequestService
 
             if ($workflow === null) {
                 throw ValidationException::withMessages([
-                    'workflow' => 'No active asset repair workflow is configured for this company.',
+                    'workflow' => 'گردش‌کار فعال «تعمیر و نگهداری اموال» برای شرکت تنظیم نشده است. با مدیر سامانه شرکت تماس بگیرید تا از بخش مدیریت ← گردش‌کارها آن را فعال یا تنظیم کند.',
                 ]);
             }
 
@@ -196,7 +196,7 @@ final class AssetRepairRequestService
             && (int) $requesterUser->company_id !== (int) $asset->company_id
         ) {
             throw ValidationException::withMessages([
-                'requester' => 'Requester does not belong to the asset company.',
+                    'requester' => 'ثبت‌کننده درخواست متعلق به شرکت این دارایی نیست. با مدیر سامانه شرکت تماس بگیرید.',
             ]);
         }
 
@@ -205,7 +205,7 @@ final class AssetRepairRequestService
             && (int) $requesterEmployee->company_id !== (int) $asset->company_id
         ) {
             throw ValidationException::withMessages([
-                'requester_employee' => 'Requester employee does not belong to the asset company.',
+                    'requester_employee' => 'پرسنل ثبت‌کننده به شرکت این دارایی تعلق ندارد. با مدیر سامانه شرکت تماس بگیرید.',
             ]);
         }
 
@@ -215,7 +215,7 @@ final class AssetRepairRequestService
             && (int) $requesterEmployee->user_id !== (int) $requesterUser->id
         ) {
             throw ValidationException::withMessages([
-                'requester_employee' => 'Requester employee is not linked to the requester user.',
+                    'requester_employee' => 'حساب کاربری شما به رکورد پرسنلی صحیح متصل نیست. با مدیر سامانه شرکت تماس بگیرید.',
             ]);
         }
     }
@@ -224,7 +224,7 @@ final class AssetRepairRequestService
     {
         if (! $asset->is_active || $asset->status === 'destroyed') {
             throw ValidationException::withMessages([
-                'asset' => 'Inactive or destroyed assets cannot enter repair workflow.',
+                    'asset' => 'دارایی غیرفعال یا اسقاط‌شده قابل ورود به فرایند تعمیر نیست. ابتدا وضعیت دارایی را با مسئول اموال بررسی کنید.',
             ]);
         }
     }
@@ -238,7 +238,7 @@ final class AssetRepairRequestService
             AssetRepairRequest::PRIORITY_CRITICAL,
         ], true)) {
             throw ValidationException::withMessages([
-                'priority' => 'Invalid repair priority.',
+                    'priority' => 'اولویت انتخاب‌شده برای تعمیر معتبر نیست. فرم را دوباره بررسی و ارسال کنید.',
             ]);
         }
     }
@@ -259,7 +259,7 @@ final class AssetRepairRequestService
 
         if ($exists) {
             throw ValidationException::withMessages([
-                'asset' => 'An open repair request already exists for this asset.',
+                    'asset' => 'برای این دارایی یک درخواست تعمیر باز وجود دارد. برای جلوگیری از ثبت تکراری، همان درخواست را پیگیری کنید.',
             ]);
         }
     }

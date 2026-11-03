@@ -94,6 +94,10 @@ final class AssetRepairWorkflowSubmissionTest extends TestCase
             $repair->refresh();
             $this->assertSame(AssetRepairRequest::STATUS_DRAFT, $repair->status);
             $this->assertNull($repair->workflow_instance_id);
+            $this->assertSame(
+                'گردش‌کار فعال «تعمیر و نگهداری اموال» برای شرکت تنظیم نشده است. با مدیر سامانه شرکت تماس بگیرید تا از بخش مدیریت ← گردش‌کارها آن را فعال یا تنظیم کند.',
+                $e->errors()['workflow'][0],
+            );
         }
     }
 

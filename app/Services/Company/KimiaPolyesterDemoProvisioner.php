@@ -45,6 +45,7 @@ final class KimiaPolyesterDemoProvisioner
                 $this->reconcileFinancialControls($existing);
                 $this->reconcileWarehousePermissions($existing);
                 $this->warehouseAccesses($existing);
+                $this->ensureRepairWorkflow($existing);
 
                 return $this->summary($existing);
             }
@@ -534,6 +535,11 @@ final class KimiaPolyesterDemoProvisioner
                 ['FINANCE', 'کنترل مالی خروج از دفاتر', 'role', $roles['finance_manager']->id],
                 ['CEO', 'تصویب نهایی', 'role', $roles['ceo']->id],
             ]],
+            'KIMIA-REPAIR-01' => ['تعمیر و نگهداری اموال', 'asset_repair', [
+                ['DIRECT-MANAGER', 'تأیید مدیر مستقیم', 'direct_manager', null],
+                ['TECHNICAL', 'بررسی فنی و تعیین مسیر تعمیر', 'role', $roles['engineering_head']->id],
+                ['ASSET-MANAGER', 'کنترل سرجمع‌دار اموال و صدور دستور کار', 'employee', $assetManager->id],
+            ]],
         ];
 
         foreach ($definitions as $code => [$name, $processType, $steps]) {
@@ -552,6 +558,85 @@ final class KimiaPolyesterDemoProvisioner
                     'description' => 'مرحله کنترل‌شده در گردش دمو کیمیا پلی‌استر',
                 ]);
             }
+        }
+    }
+
+    /**
+     * Older Kimia demo tenants were provisioned before the repair workflow
+     * existed. Add only this missing workflow on a re-run, without resetting
+     * their other workflow customizations, users, or assets.
+     */
+    private function ensureRepairWorkflow(Company $company): void
+    {
+        $existing = Workflow::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->where('code', 'KIMIA-REPAIR-01')
+            ->first();
+
+        if ($existing !== null) {
+            return;
+        }
+
+        $roles = Role::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->whereIn('name', ['engineering_head', 'chief_asset_keeper'])
+            ->get()
+            ->keyBy('name');
+        $assetKeeper = $roles->get('chief_asset_keeper');
+        $technicalHead = $roles->get('engineering_head');
+
+        if ($assetKeeper === null || $technicalHead === null) {
+            return;
+        }
+
+        $assetKeeperUserId = User::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->where('role_id', $assetKeeper->id)
+            ->value('id');
+        $assetKeeperEmployee = Employee::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->where('user_id', $assetKeeperUserId)
+            ->first();
+
+        if ($assetKeeperEmployee === null) {
+            return;
+        }
+
+        Workflow::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->where('process_type', 'asset_repair')
+            ->update(['is_default' => false]);
+
+        $workflow = Workflow::withoutGlobalScopes()->create([
+            'company_id' => $company->id,
+            'code' => 'KIMIA-REPAIR-01',
+            'name' => 'تعمیر و نگهداری اموال',
+            'process_type' => 'asset_repair',
+            'description' => 'گردش کنترل‌شده درخواست تعمیر: مدیر مستقیم، بررسی فنی، سرجمع‌دار اموال.',
+            'is_active' => true,
+            'is_default' => true,
+            'version' => 1,
+        ]);
+
+        foreach ([
+            ['DIRECT-MANAGER', 'تأیید مدیر مستقیم', 'direct_manager', null],
+            ['TECHNICAL', 'بررسی فنی و تعیین مسیر تعمیر', 'role', $technicalHead->id],
+            ['ASSET-MANAGER', 'کنترل سرجمع‌دار اموال و صدور دستور کار', 'employee', $assetKeeperEmployee->id],
+        ] as $index => [$code, $name, $approverType, $reference]) {
+            WorkflowStep::query()->create([
+                'workflow_id' => $workflow->id,
+                'name' => $name,
+                'code' => $code,
+                'step_type' => 'approval',
+                'approver_type' => $approverType,
+                'approver_reference_id' => $reference,
+                'sort_order' => ($index + 1) * 10,
+                'is_required' => true,
+                'is_active' => true,
+                'rejection_action' => $index === 0 ? 'return_requester' : 'return_previous',
+                'due_hours' => 24,
+                'description' => 'مرحله کنترل‌شده در گردش تعمیر و نگهداری کیمیا پلی‌استر.',
+            ]);
         }
     }
 
