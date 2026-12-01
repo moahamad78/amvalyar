@@ -6,6 +6,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 final class WorkflowStep extends Model
 {
@@ -55,6 +56,12 @@ final class WorkflowStep extends Model
         return $this->belongsTo(
             Workflow::class
         );
+    }
+
+
+    public function graphNode(): HasOne
+    {
+        return $this->hasOne(WorkflowGraphNode::class);
     }
 
 

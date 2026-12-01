@@ -1,0 +1,509 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Models\Workflow;
+use App\Models\WorkflowGraphEdge;
+use App\Models\WorkflowGraphNode;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Owns the persisted visual graph for Workflow Studio.
+ *
+ * The old executor is deliberately kept in linear mode until graph execution
+ * is introduced.  This gives existing and in-flight requests a stable path
+ * while allowing the Studio to become a real, saved canvas now.
+ */
+final class WorkflowGraphDesignerService
+{
+    /** @return array{nodes: Collection<int, WorkflowGraphNode>, edges: Collection<int, WorkflowGraphEdge>} */
+    public function designFor(Workflow $workflow): array
+    {
+        try {
+            DB::transaction(function () use ($workflow): void {
+                $workflow->loadMissing('steps');
+
+                if ($workflow->graphNodes()->doesntExist()) {
+                    $this->createInitialLinearGraph($workflow);
+
+                    return;
+                }
+
+                // A stage can still be created from the familiar quick form. It
+                // becomes a real graph node as soon as Studio is revisited.
+                $this->appendMissingStepNodes($workflow);
+            });
+        } catch (QueryException $exception) {
+            /*
+             * دو تب هم‌زمان هر دو doesntExist() را true می‌دیدند و یکی با
+             * نقض unique به خطای ۵۰۰ می‌خورد. در این حالت تراکنش دیگر گراف را
+             * ساخته است و فقط باید دوباره خوانده شود؛ خطاهای واقعی دیتابیس
+             * همچنان بالا می‌روند.
+             */
+            if (! in_array((string) $exception->getCode(), ['23000', '23505'], true)) {
+                throw $exception;
+            }
+        }
+
+        return [
+            'nodes' => $workflow->graphNodes()
+                ->with('workflowStep')
+                ->orderBy('position_x')
+                ->orderBy('id')
+                ->get(),
+            'edges' => $workflow->graphEdges()
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('id')
+                ->get(),
+        ];
+    }
+
+    /** @param list<array{id: int, x: int, y: int}> $nodes */
+    public function saveLayout(Workflow $workflow, array $nodes, ?array $viewport = null): void
+    {
+        $knownIds = $workflow->graphNodes()
+            ->pluck('id')
+            ->map(fn (mixed $id): int => (int) $id)
+            ->all();
+
+        $submittedIds = array_map(
+            fn (array $node): int => (int) $node['id'],
+            $nodes
+        );
+
+        foreach ($submittedIds as $id) {
+            if (!in_array($id, $knownIds, true)) {
+                throw ValidationException::withMessages([
+                    'nodes' => 'یکی از گره‌های ارسالی متعلق به این گردش‌کار نیست.',
+                ]);
+            }
+        }
+
+        DB::transaction(function () use ($workflow, $nodes, $viewport): void {
+            foreach ($nodes as $node) {
+                $workflow->graphNodes()
+                    ->whereKey($node['id'])
+                    ->update([
+                        'position_x' => max(0, min(12000, (int) $node['x'])),
+                        'position_y' => max(0, min(7000, (int) $node['y'])),
+                    ]);
+            }
+
+            if ($viewport !== null) {
+                $workflow->update([
+                    'canvas_viewport' => [
+                        'x' => max(-10000, min(10000, (int) ($viewport['x'] ?? 0))),
+                        'y' => max(-10000, min(10000, (int) ($viewport['y'] ?? 0))),
+                        'zoom' => max(0.4, min(2, (float) ($viewport['zoom'] ?? 1))),
+                    ],
+                ]);
+            }
+        });
+    }
+
+    public function connectNodes(Workflow $workflow, int $sourceNodeId, int $targetNodeId): WorkflowGraphEdge
+    {
+        if ($sourceNodeId === $targetNodeId) {
+            throw ValidationException::withMessages([
+                'target_node_id' => 'گره مقصد باید با گره مبدأ متفاوت باشد.',
+            ]);
+        }
+
+        $nodes = $workflow->graphNodes()
+            ->whereIn('id', [$sourceNodeId, $targetNodeId])
+            ->get()
+            ->keyBy('id');
+        $source = $nodes->get($sourceNodeId);
+        $target = $nodes->get($targetNodeId);
+
+        if ($source === null || $target === null) {
+            throw ValidationException::withMessages([
+                'source_node_id' => 'گره انتخاب‌شده متعلق به این گردش‌کار نیست.',
+            ]);
+        }
+
+        if ($source->node_type === 'end' || $target->node_type === 'start') {
+            throw ValidationException::withMessages([
+                'nodes' => 'اتصال از گره پایان یا به گره شروع مجاز نیست.',
+            ]);
+        }
+
+        /*
+         * اگر از مقصد بتوان به مبدأ رسید، افزودن یال مبدأ→مقصد حلقهٔ بسته
+         * می‌سازد. قبلاً یال ذخیره می‌شد و فقط اعتبارسنجی هشدار می‌داد.
+         */
+        if ($this->pathExists($workflow, (int) $target->id, (int) $source->id)) {
+            throw ValidationException::withMessages([
+                'target_node_id' => 'این اتصال یک حلقهٔ بسته می‌سازد؛ ابتدا اتصال برگشتی موجود را حذف کنید.',
+            ]);
+        }
+
+        return $workflow->graphEdges()->firstOrCreate(
+            [
+                'source_node_id' => $source->id,
+                'target_node_id' => $target->id,
+                'transition_key' => 'default',
+            ],
+            [
+                'sort_order' => ((int) $workflow->graphEdges()->max('sort_order')) + 10,
+                'is_active' => true,
+            ]
+        );
+    }
+
+    private function pathExists(Workflow $workflow, int $from, int $to): bool
+    {
+        if ($from === $to) {
+            return true;
+        }
+
+        $adjacency = [];
+
+        foreach ($workflow->graphEdges()
+            ->where('is_active', true)
+            ->get(['source_node_id', 'target_node_id']) as $edge) {
+            $adjacency[(int) $edge->source_node_id][] = (int) $edge->target_node_id;
+        }
+
+        $queue = [$from];
+        $seen = [$from => true];
+
+        while ($queue !== []) {
+            $node = array_shift($queue);
+
+            foreach ($adjacency[$node] ?? [] as $next) {
+                if ($next === $to) {
+                    return true;
+                }
+
+                if (! isset($seen[$next])) {
+                    $seen[$next] = true;
+                    $queue[] = $next;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    public function removeEdge(Workflow $workflow, int $edgeId): void
+    {
+        $edge = $workflow->graphEdges()->find($edgeId);
+
+        if ($edge === null) {
+            throw ValidationException::withMessages([
+                'edge' => 'اتصال انتخاب‌شده پیدا نشد یا متعلق به این گردش‌کار نیست.',
+            ]);
+        }
+
+        $edge->delete();
+    }
+
+    /**
+     * Validate the visual design without changing how existing requests run.
+     *
+     * @return array{ready: bool, blockers: list<string>, warnings: list<string>, node_count: int, edge_count: int}
+     */
+    public function validate(Workflow $workflow): array
+    {
+        $nodes = $workflow->graphNodes()
+            ->where('is_active', true)
+            ->get(['id', 'workflow_step_id', 'node_type', 'label']);
+        $nodeIds = $nodes->pluck('id')->map(fn (mixed $id): int => (int) $id)->all();
+        $edges = $workflow->graphEdges()
+            ->where('is_active', true)
+            ->whereIn('source_node_id', $nodeIds)
+            ->whereIn('target_node_id', $nodeIds)
+            ->get(['id', 'source_node_id', 'target_node_id']);
+
+        $blockers = [];
+        $warnings = [];
+        $starts = $nodes->where('node_type', 'start')->values();
+        $ends = $nodes->where('node_type', 'end')->values();
+        $businessNodes = $nodes
+            ->reject(fn (WorkflowGraphNode $node): bool => in_array($node->node_type, ['start', 'end'], true))
+            ->values();
+
+        if ($starts->count() !== 1) {
+            $blockers[] = 'فرآیند باید دقیقاً یک گره شروع داشته باشد.';
+        }
+
+        if ($ends->count() !== 1) {
+            $blockers[] = 'فرآیند باید دقیقاً یک گره پایان داشته باشد.';
+        }
+
+        if ($businessNodes->isEmpty()) {
+            $blockers[] = 'حداقل یک گره عملیاتی یا تأیید به فرآیند اضافه کنید.';
+        }
+
+        if ($businessNodes->contains(fn (WorkflowGraphNode $node): bool => $node->workflow_step_id === null)) {
+            $blockers[] = 'یک گره عملیاتی به مرحلهٔ اجرایی متصل نیست؛ آن را از نو ایجاد یا حذف کنید.';
+        }
+
+        $outgoing = $this->adjacency($edges, 'source_node_id');
+        $incoming = $this->adjacency($edges, 'target_node_id');
+
+        if ($starts->count() === 1) {
+            $startId = (int) $starts->first()->id;
+            $startOutgoing = count($outgoing[$startId] ?? []);
+            if ($startOutgoing !== 1) {
+                $blockers[] = 'گره شروع باید دقیقاً به یک گره بعدی متصل باشد.';
+            }
+        }
+
+        if ($ends->count() === 1 && count($incoming[(int) $ends->first()->id] ?? []) < 1) {
+            $blockers[] = 'گره پایان هنوز به مسیر فرآیند متصل نشده است.';
+        }
+
+        foreach ($businessNodes as $node) {
+            $nodeId = (int) $node->id;
+            if (count($incoming[$nodeId] ?? []) < 1 || count($outgoing[$nodeId] ?? []) < 1) {
+                $blockers[] = 'گره «'.$node->label.'» ورودی یا خروجی ندارد.';
+            }
+        }
+
+        if ($starts->count() === 1 && $ends->count() === 1) {
+            $reachable = $this->reachableFrom((int) $starts->first()->id, $outgoing);
+            if (!in_array((int) $ends->first()->id, $reachable, true)) {
+                $blockers[] = 'از گره شروع، مسیری تا گره پایان وجود ندارد.';
+            }
+
+            foreach ($businessNodes as $node) {
+                if (!in_array((int) $node->id, $reachable, true)) {
+                    $blockers[] = 'گره «'.$node->label.'» از گره شروع قابل دسترسی نیست.';
+                }
+            }
+        }
+
+        if ($this->containsCycle($nodeIds, $outgoing)) {
+            $blockers[] = 'حلقهٔ بسته در مسیر شناسایی شد. اتصال برگشتی را حذف یا آن را به گردش بازگشتِ تعریف‌شده تبدیل کنید.';
+        }
+
+        if (collect($outgoing)->contains(fn (array $targets): bool => count($targets) > 1)) {
+            $warnings[] = 'در این بوم انشعاب وجود دارد؛ اجرای شاخه‌ای پس از فعال‌سازی موتور اجرای گراف قابل استفاده خواهد بود.';
+        }
+
+        if ($workflow->designer_mode !== 'graph') {
+            $warnings[] = 'فعلاً درخواست‌های جدید با ترتیب خطی مراحل اجرا می‌شوند؛ این بوم طراحی را ذخیره و کنترل می‌کند.';
+        }
+
+        return [
+            'ready' => $blockers === [],
+            'blockers' => array_values(array_unique($blockers)),
+            'warnings' => array_values(array_unique($warnings)),
+            'node_count' => $nodes->count(),
+            'edge_count' => $edges->count(),
+        ];
+    }
+
+    private function createInitialLinearGraph(Workflow $workflow): void
+    {
+        $steps = $workflow->steps()
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get();
+
+        $start = $workflow->graphNodes()->create([
+            'node_key' => 'start',
+            'node_type' => 'start',
+            'label' => 'شروع درخواست',
+            'position_x' => 100,
+            'position_y' => 290,
+            'is_active' => true,
+        ]);
+
+        $previous = $start;
+        $sortOrder = 10;
+
+        foreach ($steps as $index => $step) {
+            $node = $workflow->graphNodes()->create([
+                'workflow_step_id' => $step->id,
+                'node_key' => 'step-'.$step->id,
+                'node_type' => $step->step_type,
+                'label' => $step->name,
+                'position_x' => 310 + ($index * 260),
+                'position_y' => 260,
+                'is_active' => $step->is_active,
+            ]);
+
+            $this->connect($workflow, $previous, $node, $sortOrder);
+            $previous = $node;
+            $sortOrder += 10;
+        }
+
+        $end = $workflow->graphNodes()->create([
+            'node_key' => 'end',
+            'node_type' => 'end',
+            'label' => 'پایان و ثبت نتیجه',
+            'position_x' => 350 + ($steps->count() * 260),
+            'position_y' => 290,
+            'is_active' => true,
+        ]);
+
+        $this->connect($workflow, $previous, $end, $sortOrder);
+    }
+
+    private function appendMissingStepNodes(Workflow $workflow): void
+    {
+        $existingStepIds = $workflow->graphNodes()
+            ->whereNotNull('workflow_step_id')
+            ->pluck('workflow_step_id')
+            ->map(fn (mixed $id): int => (int) $id)
+            ->all();
+
+        $missing = $workflow->steps()
+            ->whereNotIn('id', $existingStepIds)
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get();
+
+        if ($missing->isEmpty()) {
+            return;
+        }
+
+        $end = $workflow->graphNodes()
+            ->where('node_key', 'end')
+            ->first();
+
+        // A partially saved graph must be repaired in place. Re-creating the
+        // whole graph here would duplicate the unique start node and discard a
+        // designer's positions after an interrupted first save.
+        if ($end === null) {
+            $rightMost = (int) ($workflow->graphNodes()->max('position_x') ?? 100);
+
+            $end = $workflow->graphNodes()->create([
+                'node_key' => 'end',
+                'node_type' => 'end',
+                'label' => 'پایان و ثبت نتیجه',
+                'position_x' => $rightMost + 260,
+                'position_y' => 290,
+                'is_active' => true,
+            ]);
+        }
+
+        $lastBusinessNode = $workflow->graphNodes()
+            ->whereNotIn('node_type', ['start', 'end'])
+            ->orderByDesc('position_x')
+            ->first();
+
+        $previous = $lastBusinessNode
+            ?? $workflow->graphNodes()->where('node_key', 'start')->firstOrFail();
+
+        $existingEdge = $workflow->graphEdges()
+            ->where('source_node_id', $previous->id)
+            ->where('target_node_id', $end->id)
+            ->first();
+
+        $existingEdge?->delete();
+
+        $sortOrder = ((int) $workflow->graphEdges()->max('sort_order')) + 10;
+        $x = max((int) $previous->position_x + 260, 310);
+
+        foreach ($missing as $step) {
+            $node = $workflow->graphNodes()->create([
+                'workflow_step_id' => $step->id,
+                'node_key' => 'step-'.$step->id,
+                'node_type' => $step->step_type,
+                'label' => $step->name,
+                'position_x' => $x,
+                'position_y' => 260,
+                'is_active' => $step->is_active,
+            ]);
+
+            $this->connect($workflow, $previous, $node, $sortOrder);
+            $previous = $node;
+            $sortOrder += 10;
+            $x += 260;
+        }
+
+        $end->update(['position_x' => $x + 40]);
+        $this->connect($workflow, $previous, $end, $sortOrder);
+    }
+
+    private function connect(Workflow $workflow, WorkflowGraphNode $source, WorkflowGraphNode $target, int $sortOrder): void
+    {
+        $workflow->graphEdges()->create([
+            'source_node_id' => $source->id,
+            'target_node_id' => $target->id,
+            'transition_key' => 'default',
+            'sort_order' => $sortOrder,
+            'is_active' => true,
+        ]);
+    }
+
+    /** @return array<int, list<int>> */
+    private function adjacency(Collection $edges, string $key): array
+    {
+        $oppositeKey = $key === 'source_node_id' ? 'target_node_id' : 'source_node_id';
+        $adjacency = [];
+
+        foreach ($edges as $edge) {
+            $adjacency[(int) $edge->{$key}][] = (int) $edge->{$oppositeKey};
+        }
+
+        return $adjacency;
+    }
+
+    /** @return list<int> */
+    private function reachableFrom(int $origin, array $adjacency): array
+    {
+        $seen = [$origin => true];
+        $queue = [$origin];
+
+        while ($queue !== []) {
+            $current = array_shift($queue);
+
+            foreach ($adjacency[$current] ?? [] as $target) {
+                if (!isset($seen[$target])) {
+                    $seen[$target] = true;
+                    $queue[] = $target;
+                }
+            }
+        }
+
+        return array_map('intval', array_keys($seen));
+    }
+
+    /** @param list<int> $nodeIds */
+    private function containsCycle(array $nodeIds, array $adjacency): bool
+    {
+        $visiting = [];
+        $visited = [];
+
+        $walk = function (int $nodeId) use (&$walk, &$visiting, &$visited, $adjacency): bool {
+            if (isset($visiting[$nodeId])) {
+                return true;
+            }
+
+            if (isset($visited[$nodeId])) {
+                return false;
+            }
+
+            $visiting[$nodeId] = true;
+            foreach ($adjacency[$nodeId] ?? [] as $target) {
+                if ($walk($target)) {
+                    return true;
+                }
+            }
+
+            unset($visiting[$nodeId]);
+            $visited[$nodeId] = true;
+
+            return false;
+        };
+
+        foreach ($nodeIds as $nodeId) {
+            if ($walk($nodeId)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}

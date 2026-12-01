@@ -12,6 +12,8 @@ use App\Models\User;
 use App\Models\Workflow;
 use App\Models\WorkflowInstance;
 use App\Services\AuditLogService;
+use App\Services\WorkflowGraphDesignerService;
+use App\Services\WorkflowReadinessService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -128,11 +130,13 @@ final class WorkflowController extends Controller
         }
 
 
-        $data['is_active'] =
-            $request->boolean('is_active');
+        // A newly-created design cannot be valid before it has stages. Keep it
+        // as a draft and make publication an explicit, checked action.
+        $data['is_active'] = false;
 
-        $data['is_default'] =
-            $request->boolean('is_default');
+        // A draft must never displace the workflow currently used by requests.
+        // Default selection is intentionally handled only when publishing.
+        $data['is_default'] = false;
 
         $data['created_by'] =
             $request->user()->id;
@@ -205,15 +209,23 @@ final class WorkflowController extends Controller
             )
             ->with(
                 'success',
-                'گردش کاری ساخته شد. اکنون مراحل آن را تعریف کنید.'
+                'پیش‌نویس گردش‌کار ساخته شد. مراحل را تعریف و سپس از کنترل آمادگی منتشر کنید.'
             );
     }
 
 
     public function edit(
         Request $request,
-        Workflow $workflow
+        Workflow $workflow,
+        ?WorkflowReadinessService $workflowReadinessService = null,
+        ?WorkflowGraphDesignerService $workflowGraphDesignerService = null
     ): View {
+
+        // Keep direct internal callers and older feature tests compatible with
+        // the route container, while normal web requests still receive both
+        // services through Laravel's dependency injection.
+        $workflowReadinessService ??= app(WorkflowReadinessService::class);
+        $workflowGraphDesignerService ??= app(WorkflowGraphDesignerService::class);
 
         $this->ensureVisible(
             $request->user(),
@@ -286,6 +298,14 @@ final class WorkflowController extends Controller
                     'name',
                 ]);
 
+        $designReadiness =
+            $workflowReadinessService->evaluate($workflow);
+
+        $workflowGraph =
+            $workflowGraphDesignerService->designFor($workflow);
+        $graphValidation =
+            $workflowGraphDesignerService->validate($workflow);
+
 
         return view(
             'workflows.edit',
@@ -294,7 +314,10 @@ final class WorkflowController extends Controller
                 'employees',
                 'roles',
                 'instanceSummary',
-                'recentInstances'
+                'recentInstances',
+                'designReadiness',
+                'workflowGraph',
+                'graphValidation'
             )
         );
     }
@@ -332,11 +355,11 @@ final class WorkflowController extends Controller
         );
 
 
-        $data['is_active'] =
-            $request->boolean('is_active');
-
-        $data['is_default'] =
-            $request->boolean('is_default');
+        // Publishing is deliberately a separate, validated operation. Do not
+        // trust regular edit payloads for lifecycle state, even if a caller
+        // modifies the form in their browser.
+        $data['is_active'] = $workflow->is_active;
+        $data['is_default'] = $workflow->is_default;
 
         $data['updated_by'] =
             $request->user()->id;
@@ -347,29 +370,6 @@ final class WorkflowController extends Controller
                 $workflow,
                 $data
             ): void {
-
-                if (
-                    $data['is_default']
-                ) {
-
-                    Workflow::query()
-                        ->where(
-                            'company_id',
-                            $workflow->company_id
-                        )
-                        ->where(
-                            'process_type',
-                            $data['process_type']
-                        )
-                        ->whereKeyNot(
-                            $workflow->id
-                        )
-                        ->update([
-                            'is_default' =>
-                                false,
-                        ]);
-                }
-
 
                 $workflow->update(array_merge($data, [
                     'version' => ((int) $workflow->version) + 1,
@@ -415,6 +415,126 @@ final class WorkflowController extends Controller
             'success',
             'تنظیمات گردش کاری ذخیره شد.'
         );
+    }
+
+
+    public function duplicateDraft(
+        Request $request,
+        Workflow $workflow,
+        AuditLogService $auditLogService
+    ): RedirectResponse {
+
+        $this->ensureVisible($request->user(), $workflow);
+
+        $workflow->load('steps');
+
+        $copy = DB::transaction(function () use ($request, $workflow): Workflow {
+            $baseCode = mb_substr($workflow->code, 0, 87).'-DRAFT';
+            $code = $baseCode;
+            $suffix = 2;
+
+            while (Workflow::withoutGlobalScopes()
+                ->where('company_id', $workflow->company_id)
+                ->where('code', $code)
+                ->exists()) {
+                $code = mb_substr($baseCode, 0, 96).'-'.$suffix;
+                $suffix++;
+            }
+
+            $copy = Workflow::withoutGlobalScopes()->create([
+                'company_id' => $workflow->company_id,
+                'name' => mb_substr($workflow->name, 0, 238).' — پیش‌نویس',
+                'code' => $code,
+                'process_type' => $workflow->process_type,
+                'description' => $workflow->description,
+                'is_active' => false,
+                'is_default' => false,
+                'version' => 1,
+                'created_by' => $request->user()->id,
+                'updated_by' => $request->user()->id,
+            ]);
+
+            foreach ($workflow->steps as $step) {
+                $copy->steps()->create($step->only([
+                    'name',
+                    'code',
+                    'step_type',
+                    'approver_type',
+                    'approver_reference_id',
+                    'sort_order',
+                    'is_required',
+                    'is_active',
+                    'rejection_action',
+                    'due_hours',
+                    'conditions',
+                    'settings',
+                    'description',
+                ]));
+            }
+
+            return $copy;
+        });
+
+        $auditLogService->log(
+            action: 'workflow.draft.duplicated',
+            subject: $copy,
+            newValues: [
+                'source_workflow_id' => $workflow->id,
+                'copied_steps' => $copy->steps()->count(),
+                'is_active' => false,
+            ],
+            description: 'ایجاد پیش‌نویس از گردش‌کار «'.$workflow->name.'»',
+            request: $request
+        );
+
+        return redirect()
+            ->route('workflows.edit', $copy)
+            ->with('success', 'پیش‌نویس مستقل ساخته شد؛ تغییرات آن تا زمان انتشار روی درخواست‌های جدید اثر ندارد.');
+    }
+
+
+    public function publish(
+        Request $request,
+        Workflow $workflow,
+        AuditLogService $auditLogService,
+        WorkflowReadinessService $workflowReadinessService
+    ): RedirectResponse {
+
+        $this->ensureVisible($request->user(), $workflow);
+        $workflowReadinessService->assertPublishable($workflow->fresh(['steps']));
+
+        DB::transaction(function () use ($request, $workflow): void {
+            $makeDefault = $request->boolean('make_default');
+
+            if ($makeDefault) {
+                Workflow::withoutGlobalScopes()
+                    ->where('company_id', $workflow->company_id)
+                    ->where('process_type', $workflow->process_type)
+                    ->whereKeyNot($workflow->id)
+                    ->update(['is_default' => false]);
+            }
+
+            $workflow->update([
+                'is_active' => true,
+                'is_default' => $makeDefault || $workflow->is_default,
+                'updated_by' => $request->user()->id,
+                'version' => ((int) $workflow->version) + 1,
+            ]);
+        });
+
+        $workflow->refresh();
+
+        $auditLogService->log(
+            action: 'workflow.published',
+            subject: $workflow,
+            newValues: $workflow->only(['is_active', 'is_default', 'version']),
+            description: 'انتشار گردش‌کار «'.$workflow->name.'» برای درخواست‌های جدید',
+            request: $request
+        );
+
+        return redirect()
+            ->route('workflows.edit', $workflow)
+            ->with('success', 'گردش‌کار با کنترل آمادگی منتشر شد. درخواست‌های در حال اجرا نسخهٔ قبلی خود را حفظ می‌کنند.');
     }
 
 

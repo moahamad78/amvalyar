@@ -152,69 +152,40 @@ $processTypes = [
 
 <div class="d-flex gap-4 flex-wrap">
 
-    <div class="form-check">
+    @if(isset($workflow))
 
         <input
             type="hidden"
             name="is_active"
-            value="0"
+            value="{{ $workflow->is_active ? '1' : '0' }}"
         >
 
-        <input
-            type="checkbox"
-            name="is_active"
-            value="1"
-            id="workflow_is_active"
-            class="form-check-input"
-            @checked(
-                old(
-                    'is_active',
-                    isset($workflow)
-                        ? $workflow->is_active
-                        : true
-                )
-            )
-        >
+        <div class="small text-muted">
+            وضعیت انتشار از بخش «کنترل آمادگی و انتشار» در بالای استودیو مدیریت می‌شود.
+        </div>
 
-        <label
-            class="form-check-label"
-            for="workflow_is_active"
-        >
-            فعال
-        </label>
+    @else
 
-    </div>
+        <input type="hidden" name="is_active" value="0">
 
+        <div class="small text-muted">
+            گردش‌کار جدید ابتدا به‌صورت پیش‌نویس ساخته می‌شود؛ پس از افزودن مراحل و عبور از کنترل آمادگی، آن را منتشر کنید.
+        </div>
 
-    <div class="form-check">
+    @endif
 
-        <input
-            type="hidden"
-            name="is_default"
-            value="0"
-        >
+    @if(isset($workflow))
 
-        <input
-            type="checkbox"
-            name="is_default"
-            value="1"
-            id="workflow_is_default"
-            class="form-check-input"
-            @checked(
-                old(
-                    'is_default',
-                    $workflow->is_default ?? false
-                )
-            )
-        >
+        <input type="hidden" name="is_default" value="{{ $workflow->is_default ? '1' : '0' }}">
 
-        <label
-            class="form-check-label"
-            for="workflow_is_default"
-        >
-            گردش پیش‌فرض این فرآیند
-        </label>
+        <div class="small text-muted">
+            تعیین گردش پیش‌فرض نیز فقط هنگام انتشارِ پیش‌نویس انجام می‌شود.
+        </div>
 
-    </div>
+    @else
+
+        <input type="hidden" name="is_default" value="0">
+
+    @endif
 
 </div>

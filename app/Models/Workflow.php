@@ -21,6 +21,8 @@ final class Workflow extends Model
         'code',
         'process_type',
         'description',
+        'designer_mode',
+        'canvas_viewport',
         'is_active',
         'is_default',
         'version',
@@ -39,6 +41,9 @@ final class Workflow extends Model
 
         'version' =>
             'integer',
+
+        'canvas_viewport' =>
+            'array',
     ];
 
 
@@ -67,6 +72,23 @@ final class Workflow extends Model
                 'is_active',
             true
         );
+    }
+
+
+    /**
+     * Persisted nodes for the visual Studio canvas. These are intentionally
+     * separate from the runtime step list while graph execution is introduced
+     * in a backwards-compatible release.
+     */
+    public function graphNodes(): HasMany
+    {
+        return $this->hasMany(WorkflowGraphNode::class);
+    }
+
+
+    public function graphEdges(): HasMany
+    {
+        return $this->hasMany(WorkflowGraphEdge::class);
     }
 
 

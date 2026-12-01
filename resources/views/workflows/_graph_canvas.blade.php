@@ -1,0 +1,135 @@
+@php
+    $graphNodes = $workflowGraph['nodes'];
+    $graphEdges = $workflowGraph['edges'];
+    $viewport = $workflow->canvas_viewport ?? ['x' => 0, 'y' => 0, 'zoom' => 1];
+@endphp
+
+<section class="view-panel" id="view-canvas">
+    <div class="graph-toolbar" aria-label="ابزارهای طراحی بوم">
+        <div class="graph-toolbar-group">
+            <span class="graph-toolbar-label">بوم طراحی</span>
+            <span class="graph-toolbar-note">{{ $graphValidation['node_count'] }} گره · {{ $graphValidation['edge_count'] }} اتصال · برای جابه‌جایی، فضای خالی را بکشید.</span>
+        </div>
+        <div class="graph-toolbar-actions">
+            <button type="button" class="graph-tool" id="graph-zoom-out" title="کوچک‌نمایی">−</button>
+            <button type="button" class="graph-tool" id="graph-zoom-reset" title="نمایش کامل">۱۰۰٪</button>
+            <button type="button" class="graph-tool" id="graph-zoom-in" title="بزرگ‌نمایی">+</button>
+            @if($canEdit)
+                <button type="button" class="btn btn-primary btn-sm" id="graph-add-stage">+ گره عملیاتی</button>
+                <span class="graph-save-state" id="graph-save-state">چیدمان ذخیره شده</span>
+            @endif
+        </div>
+    </div>
+
+    <div class="graph-validation {{ $graphValidation['ready'] ? 'ready' : 'not-ready' }}">
+        <span class="graph-validation-icon">{{ $graphValidation['ready'] ? '✓' : '!' }}</span>
+        <div>
+            <strong>{{ $graphValidation['ready'] ? 'ساختار بوم قابل انتشار است' : 'پیش از انتشار، ساختار بوم را کامل کنید' }}</strong>
+            @if($graphValidation['blockers'] !== [])
+                <small>{{ implode(' · ', $graphValidation['blockers']) }}</small>
+            @elseif($graphValidation['warnings'] !== [])
+                <small>{{ implode(' · ', $graphValidation['warnings']) }}</small>
+            @else
+                <small>شروع، مراحل عملیاتی و پایان به‌درستی به هم متصل‌اند.</small>
+            @endif
+        </div>
+    </div>
+
+    <div class="graph-studio-shell">
+        <aside class="graph-palette" aria-label="اجزای فرآیند">
+            <div class="graph-palette-title">اجزای فرآیند</div>
+            <div class="graph-palette-item"><span class="palette-symbol start-symbol">●</span><span><strong>شروع</strong><small>ثبت درخواست</small></span></div>
+            <div
+                class="graph-palette-item graph-palette-action {{ $canEdit ? '' : 'muted' }}"
+                @if($canEdit) data-builder-type="approval" role="button" tabindex="0" title="افزودن مرحلهٔ تأیید" @endif
+            >
+                <span class="palette-symbol approval">✓</span><span><strong>تأیید</strong><small>مسئول انسانی</small></span>
+            </div>
+            <div
+                class="graph-palette-item graph-palette-action {{ $canEdit ? '' : 'muted' }}"
+                @if($canEdit) data-builder-type="action" role="button" tabindex="0" title="افزودن مرحلهٔ اقدام" @endif
+            >
+                <span class="palette-symbol action">↗</span><span><strong>اقدام</strong><small>عملیات مسئول‌دار</small></span>
+            </div>
+            <div class="graph-palette-item muted"><span class="palette-symbol condition">◇</span><span><strong>شاخه شرطی</strong><small>در مرحلهٔ اجرای گراف فعال می‌شود</small></span></div>
+            <div class="graph-palette-item muted"><span class="palette-symbol notification">⌁</span><span><strong>اعلان / زمان‌بند</strong><small>در مرحلهٔ اجرای گراف فعال می‌شود</small></span></div>
+            <div class="graph-palette-divider"></div>
+            <p>برای افزودن «تأیید» یا «اقدام» روی آن بزنید. برای اتصال، دایرهٔ خروجی یک گره را بزنید و سپس دایرهٔ ورودی گره مقصد را انتخاب کنید. روی خط اتصال بزنید تا حذف شود.</p>
+            <p class="mb-0">شاخه، زمان‌بند و اجرای موازی پس از تکمیل موتور اجرای گراف فعال می‌شوند تا درخواست‌های جاری بی‌خطر بمانند.</p>
+        </aside>
+
+        <div class="workflow-graph-viewport" id="workflow-graph-viewport">
+            <div
+                class="workflow-graph-world"
+                id="workflow-graph-canvas"
+                data-layout-url="{{ route('workflows.graph.layout', $workflow) }}"
+                data-edge-url="{{ route('workflows.graph.edges.connect', $workflow) }}"
+                data-edge-base-url="{{ url('/workflows/'.$workflow->id.'/graph/edges') }}"
+                data-can-edit="{{ $canEdit ? '1' : '0' }}"
+                data-initial-x="{{ $viewport['x'] ?? 0 }}"
+                data-initial-y="{{ $viewport['y'] ?? 0 }}"
+                data-initial-zoom="{{ $viewport['zoom'] ?? 1 }}"
+            >
+                <svg class="workflow-graph-edges" id="workflow-graph-edges" aria-hidden="true">
+                    <defs>
+                        <marker id="workflow-graph-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+                            <path d="M0,0 L10,5 L0,10 z" fill="#5f7592"></path>
+                        </marker>
+                    </defs>
+                    @foreach($graphEdges as $edge)
+                        <path class="workflow-graph-edge" data-edge-id="{{ $edge->id }}" data-source="{{ $edge->source_node_id }}" data-target="{{ $edge->target_node_id }}" data-label="{{ $edge->label }}"></path>
+                    @endforeach
+                </svg>
+
+                @foreach($graphNodes as $node)
+                    @php
+                        $step = $node->workflowStep;
+                        $meta = $stepTypes[$node->node_type] ?? ['label' => $node->node_type, 'icon' => '•', 'class' => 'condition'];
+                        $isTerminal = in_array($node->node_type, ['start', 'end'], true);
+                    @endphp
+                    @if($isTerminal)
+                        <div
+                            class="workflow-graph-node graph-terminal-node {{ $node->node_type }}"
+                            data-graph-node-id="{{ $node->id }}"
+                            data-node-type="{{ $node->node_type }}"
+                            style="left: {{ $node->position_x }}px; top: {{ $node->position_y }}px;"
+                        >
+                            @if($node->node_type === 'start')<span class="graph-port graph-port-out"></span>@else<span class="graph-port graph-port-in"></span>@endif
+                            <span>{{ $node->node_type === 'start' ? 'شروع' : 'پایان' }}</span>
+                            <small>{{ $node->label }}</small>
+                        </div>
+                    @elseif($step !== null)
+                        <button
+                            type="button"
+                            class="workflow-graph-node graph-business-node workflow-step-card {{ $step->is_active ? '' : 'inactive' }}"
+                            data-graph-node-id="{{ $node->id }}"
+                            data-node-type="{{ $node->node_type }}"
+                            data-step-id="{{ $step->id }}"
+                            data-name="{{ $step->name }}"
+                            data-code="{{ $step->code }}"
+                            data-type="{{ $step->step_type }}"
+                            data-approver-type="{{ $step->approver_type }}"
+                            data-approver-reference="{{ $step->approver_reference_id }}"
+                            data-due-hours="{{ $step->due_hours }}"
+                            data-rejection="{{ $step->rejection_action }}"
+                            data-description="{{ $step->description }}"
+                            data-required="{{ $step->is_required ? '1' : '0' }}"
+                            data-active="{{ $step->is_active ? '1' : '0' }}"
+                            style="left: {{ $node->position_x }}px; top: {{ $node->position_y }}px;"
+                        >
+                            <span class="graph-port graph-port-in"></span>
+                            <span class="graph-port graph-port-out"></span>
+                            <span class="graph-node-status {{ $step->is_active ? '' : 'off' }}"></span>
+                            <span class="stage-type {{ $meta['class'] }}">{{ $meta['icon'] }}</span>
+                            <span class="graph-node-copy">
+                                <strong>{{ $step->name }}</strong>
+                                <small>{{ $meta['label'] }} · {{ $approverTypes[$step->approver_type] ?? ($step->approver_type ?: 'بدون مسئول') }}</small>
+                            </span>
+                        </button>
+                    @endif
+                @endforeach
+            </div>
+            <div class="graph-minimap" aria-hidden="true"><span>نمای بوم</span><i></i></div>
+        </div>
+    </div>
+</section>

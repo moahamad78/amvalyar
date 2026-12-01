@@ -1,0 +1,116 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers;
+
+use App\Models\User;
+use App\Models\Workflow;
+use App\Services\AuditLogService;
+use App\Services\WorkflowGraphDesignerService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+final class WorkflowGraphController extends Controller
+{
+    public function saveLayout(
+        Request $request,
+        Workflow $workflow,
+        WorkflowGraphDesignerService $designer,
+        AuditLogService $auditLogService
+    ): JsonResponse {
+        $this->ensureVisible($request->user(), $workflow);
+
+        $data = $request->validate([
+            'nodes' => ['required', 'array', 'min:2'],
+            'nodes.*.id' => ['required', 'integer', 'distinct'],
+            'nodes.*.x' => ['required', 'integer', 'between:0,12000'],
+            'nodes.*.y' => ['required', 'integer', 'between:0,7000'],
+            'viewport' => ['nullable', 'array'],
+            'viewport.x' => ['nullable', 'numeric', 'between:-10000,10000'],
+            'viewport.y' => ['nullable', 'numeric', 'between:-10000,10000'],
+            'viewport.zoom' => ['nullable', 'numeric', 'between:0.4,2'],
+        ]);
+
+        $designer->saveLayout($workflow, $data['nodes'], $data['viewport'] ?? null);
+
+        $auditLogService->log(
+            action: 'workflow.graph.layout_saved',
+            subject: $workflow,
+            newValues: [
+                'node_count' => count($data['nodes']),
+                'viewport' => $data['viewport'] ?? null,
+            ],
+            description: 'چیدمان بوم گردش‌کار «'.$workflow->name.'» به‌روزرسانی شد.',
+            request: $request
+        );
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function connect(
+        Request $request,
+        Workflow $workflow,
+        WorkflowGraphDesignerService $designer,
+        AuditLogService $auditLogService
+    ): JsonResponse {
+        $this->ensureVisible($request->user(), $workflow);
+
+        $data = $request->validate([
+            'source_node_id' => ['required', 'integer'],
+            'target_node_id' => ['required', 'integer'],
+        ]);
+
+        $edge = $designer->connectNodes(
+            $workflow,
+            (int) $data['source_node_id'],
+            (int) $data['target_node_id']
+        );
+
+        $auditLogService->log(
+            action: 'workflow.graph.edge_connected',
+            subject: $workflow,
+            newValues: [
+                'edge_id' => $edge->id,
+                'source_node_id' => $edge->source_node_id,
+                'target_node_id' => $edge->target_node_id,
+            ],
+            description: 'اتصال جدیدی در بوم گردش‌کار «'.$workflow->name.'» ایجاد شد.',
+            request: $request
+        );
+
+        return response()->json(['ok' => true, 'edge_id' => $edge->id]);
+    }
+
+    public function destroyEdge(
+        Request $request,
+        Workflow $workflow,
+        int $edge,
+        WorkflowGraphDesignerService $designer,
+        AuditLogService $auditLogService
+    ): JsonResponse {
+        $this->ensureVisible($request->user(), $workflow);
+        $designer->removeEdge($workflow, $edge);
+
+        $auditLogService->log(
+            action: 'workflow.graph.edge_removed',
+            subject: $workflow,
+            newValues: ['edge_id' => $edge],
+            description: 'اتصالی از بوم گردش‌کار «'.$workflow->name.'» حذف شد.',
+            request: $request
+        );
+
+        return response()->json(['ok' => true]);
+    }
+
+    private function ensureVisible(User $user, Workflow $workflow): void
+    {
+        if ($user->isSuperAdmin()) {
+            return;
+        }
+
+        if ((int) $user->company_id !== (int) $workflow->company_id) {
+            abort(404);
+        }
+    }
+}

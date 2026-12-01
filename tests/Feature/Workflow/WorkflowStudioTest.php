@@ -32,7 +32,9 @@ final class WorkflowStudioTest extends TestCase
         $html = $response->render();
 
         self::assertStringContainsString('WORKFLOW STUDIO', $html);
-        self::assertStringContainsString('درخواست‌های در حال اجرا از تغییرات جدید تأثیر نمی‌گیرند', $html);
+        self::assertStringContainsString('کنترل آمادگی و انتشار', $html);
+        self::assertStringContainsString('کپی امن به‌صورت پیش‌نویس', $html);
+        self::assertStringContainsString('درخواست‌های در حال اجرا نسخهٔ زمان شروع خود را نگه می‌دارند', $html);
         self::assertStringContainsString('اجزای فرآیند', $html);
         self::assertStringContainsString('آخرین اجراها', $html);
         self::assertStringContainsString('data-reorder-url=', $html);
