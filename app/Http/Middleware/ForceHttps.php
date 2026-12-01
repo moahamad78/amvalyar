@@ -17,20 +17,14 @@ use Symfony\Component\HttpFoundation\Response;
  */
 final class ForceHttps
 {
-    /** @var list<string> */
-    private const EXEMPT_ROUTES = ['health.ready', 'up'];
-
     public function handle(Request $request, Closure $next): Response
     {
-        if (! config('production.require_https', true)) {
-            return $next($request);
-        }
+        $mustRedirect = app()->environment('production')
+            && config('production.require_https', true)
+            && ! $request->isSecure()
+            && ! $request->routeIs('health.ready', 'up');
 
-        if (! app()->environment('production') || $request->isSecure()) {
-            return $next($request);
-        }
-
-        if ($request->routeIs(...self::EXEMPT_ROUTES)) {
+        if (! $mustRedirect) {
             return $next($request);
         }
 

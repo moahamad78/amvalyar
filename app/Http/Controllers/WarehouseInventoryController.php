@@ -30,10 +30,10 @@ final class WarehouseInventoryController extends Controller
                 $like = '%'.$term.'%';
 
                 $q->where(fn ($search) => $search
-                    ->whereLike('title', $like, caseSensitive: false)
-                    ->orWhereLike('asset_code', $like, caseSensitive: false)
-                    ->orWhereLike('inventory_code', $like, caseSensitive: false)
-                    ->orWhereLike('serial_number', $like, caseSensitive: false));
+                    ->whereLike('title', $like)
+                    ->orWhereLike('asset_code', $like)
+                    ->orWhereLike('inventory_code', $like)
+                    ->orWhereLike('serial_number', $like));
             });
         $assets = (clone $base)->with(['category', 'assetType', 'currentSite'])->latest('id')->paginate(30)->withQueryString();
         $summary = ['all' => (clone $base)->count(), 'coded' => (clone $base)->whereNotNull('asset_code')->count(), 'pending_code' => (clone $base)->whereNull('asset_code')->count()];

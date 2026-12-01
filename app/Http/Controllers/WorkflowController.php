@@ -217,15 +217,9 @@ final class WorkflowController extends Controller
     public function edit(
         Request $request,
         Workflow $workflow,
-        ?WorkflowReadinessService $workflowReadinessService = null,
-        ?WorkflowGraphDesignerService $workflowGraphDesignerService = null
+        WorkflowReadinessService $workflowReadinessService,
+        WorkflowGraphDesignerService $workflowGraphDesignerService
     ): View {
-
-        // Keep direct internal callers and older feature tests compatible with
-        // the route container, while normal web requests still receive both
-        // services through Laravel's dependency injection.
-        $workflowReadinessService ??= app(WorkflowReadinessService::class);
-        $workflowGraphDesignerService ??= app(WorkflowGraphDesignerService::class);
 
         $this->ensureVisible(
             $request->user(),

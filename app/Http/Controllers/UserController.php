@@ -60,9 +60,9 @@ final class UserController extends Controller
             $term = '%'.$data['q'].'%';
 
             $query->where(fn (Builder $q) => $q
-                ->whereLike('name', $term, caseSensitive: false)
-                ->orWhereLike('username', $term, caseSensitive: false)
-                ->orWhereLike('email', $term, caseSensitive: false));
+                ->whereLike('name', $term)
+                ->orWhereLike('username', $term)
+                ->orWhereLike('email', $term));
         }
         if ($request->user()->isSuperAdmin() && ! empty($data['company_id'])) {
             $query->where('company_id', $data['company_id']);

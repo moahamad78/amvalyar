@@ -44,10 +44,10 @@ final class AssetController extends Controller
                 $query->where(function ($search) use ($q): void {
                     $term = '%'.$q.'%';
 
-                    $search->whereLike('title', $term, caseSensitive: false)
-                        ->orWhereLike('inventory_code', $term, caseSensitive: false)
-                        ->orWhereLike('asset_code', $term, caseSensitive: false)
-                        ->orWhereLike('serial_number', $term, caseSensitive: false);
+                    $search->whereLike('title', $term)
+                        ->orWhereLike('inventory_code', $term)
+                        ->orWhereLike('asset_code', $term)
+                        ->orWhereLike('serial_number', $term);
                 });
             })
             ->when($filters['employee_id'] ?? null, function ($query, $employeeId): void {

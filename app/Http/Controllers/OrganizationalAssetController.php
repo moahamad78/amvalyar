@@ -43,9 +43,9 @@ final class OrganizationalAssetController extends Controller
                 $query->where(function (Builder $search) use ($q): void {
                     $term = '%'.$q.'%';
 
-                    $search->whereLike('title', $term, caseSensitive: false)
-                        ->orWhereLike('asset_code', $term, caseSensitive: false)
-                        ->orWhereLike('inventory_code', $term, caseSensitive: false);
+                    $search->whereLike('title', $term)
+                        ->orWhereLike('asset_code', $term)
+                        ->orWhereLike('inventory_code', $term);
                 });
             })
             ->when($filters['department_id'] ?? null, function (Builder $query, $id): void {
@@ -110,10 +110,10 @@ final class OrganizationalAssetController extends Controller
                     $term = '%'.$q.'%';
 
                     $query->where(fn (Builder $search) => $search
-                        ->whereLike('title', $term, caseSensitive: false)
-                        ->orWhereLike('asset_code', $term, caseSensitive: false)
-                        ->orWhereLike('inventory_code', $term, caseSensitive: false)
-                        ->orWhereLike('serial_number', $term, caseSensitive: false));
+                        ->whereLike('title', $term)
+                        ->orWhereLike('asset_code', $term)
+                        ->orWhereLike('inventory_code', $term)
+                        ->orWhereLike('serial_number', $term));
                 })
                 ->orderBy('title')
                 ->limit(300)

@@ -10,6 +10,8 @@ use App\Models\Company;
 use App\Models\User;
 use App\Models\Workflow;
 use App\Models\WorkflowStep;
+use App\Services\WorkflowGraphDesignerService;
+use App\Services\WorkflowReadinessService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\Request;
 use Illuminate\Support\ViewErrorBag;
@@ -28,7 +30,12 @@ final class WorkflowStudioTest extends TestCase
         $request = Request::create('/workflows/'.$workflow->id.'/edit', 'GET');
         $request->setUserResolver(static fn () => $actor);
 
-        $response = app(WorkflowController::class)->edit($request, $workflow);
+        $response = app(WorkflowController::class)->edit(
+            $request,
+            $workflow,
+            app(WorkflowReadinessService::class),
+            app(WorkflowGraphDesignerService::class)
+        );
         $html = $response->render();
 
         self::assertStringContainsString('WORKFLOW STUDIO', $html);

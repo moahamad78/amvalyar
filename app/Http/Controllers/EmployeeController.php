@@ -82,26 +82,10 @@ final class EmployeeController extends Controller
 
                     $term = '%' . $search . '%';
 
-                    $q->whereLike(
-                        'display_name',
-                        $term,
-                        caseSensitive: false
-                    )
-                    ->orWhereLike(
-                        'personnel_code',
-                        $term,
-                        caseSensitive: false
-                    )
-                    ->orWhereLike(
-                        'job_title',
-                        $term,
-                        caseSensitive: false
-                    )
-                    ->orWhereLike(
-                        'national_code',
-                        $term,
-                        caseSensitive: false
-                    );
+                    $q->whereLike('display_name', $term)
+                        ->orWhereLike('personnel_code', $term)
+                        ->orWhereLike('job_title', $term)
+                        ->orWhereLike('national_code', $term);
                 }
             );
         }

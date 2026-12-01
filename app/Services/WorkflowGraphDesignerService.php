@@ -159,37 +159,14 @@ final class WorkflowGraphDesignerService
 
     private function pathExists(Workflow $workflow, int $from, int $to): bool
     {
-        if ($from === $to) {
-            return true;
-        }
+        $adjacency = $this->adjacency(
+            $workflow->graphEdges()
+                ->where('is_active', true)
+                ->get(['source_node_id', 'target_node_id']),
+            'source_node_id'
+        );
 
-        $adjacency = [];
-
-        foreach ($workflow->graphEdges()
-            ->where('is_active', true)
-            ->get(['source_node_id', 'target_node_id']) as $edge) {
-            $adjacency[(int) $edge->source_node_id][] = (int) $edge->target_node_id;
-        }
-
-        $queue = [$from];
-        $seen = [$from => true];
-
-        while ($queue !== []) {
-            $node = array_shift($queue);
-
-            foreach ($adjacency[$node] ?? [] as $next) {
-                if ($next === $to) {
-                    return true;
-                }
-
-                if (! isset($seen[$next])) {
-                    $seen[$next] = true;
-                    $queue[] = $next;
-                }
-            }
-        }
-
-        return false;
+        return in_array($to, $this->reachableFrom($from, $adjacency), true);
     }
 
     public function removeEdge(Workflow $workflow, int $edgeId): void

@@ -28,10 +28,10 @@ final class SupportTicketController extends Controller
                 $query->where(function ($inner) use ($term): void {
                     $like = "%{$term}%";
 
-                    $inner->whereLike('tracking_code', $like, caseSensitive: false)
-                        ->orWhereLike('name', $like, caseSensitive: false)
-                        ->orWhereLike('mobile', $like, caseSensitive: false)
-                        ->orWhereLike('organization', $like, caseSensitive: false);
+                    $inner->whereLike('tracking_code', $like)
+                        ->orWhereLike('name', $like)
+                        ->orWhereLike('mobile', $like)
+                        ->orWhereLike('organization', $like);
                 });
             })
             ->latest()

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Middleware;
 
 use Closure;
+use Illuminate\Foundation\Vite;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -80,36 +81,21 @@ final class AddSecurityHeaders
     }
 
     /**
-     * Origin of the running Vite dev server, taken from the hot file Laravel's
-     * Vite plugin writes. Returns null outside local/development or when the
-     * file is missing or malformed.
+     * Origin of the running Vite dev server, read from the hot file Laravel's
+     * Vite plugin writes. Always null in production.
      */
     private function viteDevServerOrigin(): ?string
     {
-        static $origin = false;
+        $vite = app(Vite::class);
 
-        if ($origin !== false) {
-            return $origin;
+        if (app()->environment('production') || ! $vite->isRunningHot()) {
+            return null;
         }
 
-        $origin = null;
+        $url = trim((string) file_get_contents($vite->hotFile()));
 
-        if (app()->environment('production')) {
-            return $origin;
-        }
-
-        $hotFile = public_path('hot');
-
-        if (! is_file($hotFile)) {
-            return $origin;
-        }
-
-        $url = trim((string) file_get_contents($hotFile));
-
-        if (preg_match('#^https?://[A-Za-z0-9.\-]+(:\d+)?$#', $url) !== 1) {
-            return $origin;
-        }
-
-        return $origin = rtrim($url, '/');
+        return filter_var($url, FILTER_VALIDATE_URL) === false
+            ? null
+            : rtrim($url, '/');
     }
 }

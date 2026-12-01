@@ -85,26 +85,10 @@ final class AssetCompletenessQueueController extends Controller
                     $term = '%' . $search . '%';
 
                     $query
-                        ->whereLike(
-                            'title',
-                            $term,
-                            caseSensitive: false
-                        )
-                        ->orWhereLike(
-                            'asset_code',
-                            $term,
-                            caseSensitive: false
-                        )
-                        ->orWhereLike(
-                            'inventory_code',
-                            $term,
-                            caseSensitive: false
-                        )
-                        ->orWhereLike(
-                            'serial_number',
-                            $term,
-                            caseSensitive: false
-                        );
+                        ->whereLike('title', $term)
+                        ->orWhereLike('asset_code', $term)
+                        ->orWhereLike('inventory_code', $term)
+                        ->orWhereLike('serial_number', $term);
                 }
             );
         }
