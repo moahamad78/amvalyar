@@ -38,13 +38,35 @@ final class AddSecurityHeaders
         );
 
         /*
-         * 'unsafe-inline' برای اسکریپت و استایل لازم است چون ویوها اسکریپت
+         * 'unsafe-inline' برای اسکریپت و استایل لازم است چون ویوهای اسکریپت
          * درون‌خطی دارند؛ با این حال منبع خارجی، iframe، object و base جعل‌شده
          * بسته می‌شود.
          */
+        $scriptSrc = "'self' 'unsafe-inline'";
+        $styleSrc = "'self' 'unsafe-inline'";
+        $imgSrc = "'self' data: blob:";
+        $fontSrc = "'self' data:";
+        $connectSrc = "'self'";
+
+        /*
+         * در حالت local، Vite فایل‌ها را از درگاه ۵۱۷۳ سرو می‌کند. بدون این
+         * استثنا خود CSP همان اسکریپت و استایل صفحه را بلاک می‌کند و هنگام
+         * بازبینی محلی، سایت بی‌استایل دیده می‌شود. در production فایل hot
+         * وجود ندارد و این شاخه هرگز فعال نمی‌شود.
+         */
+        $viteOrigin = $this->viteDevServerOrigin();
+
+        if ($viteOrigin !== null) {
+            $scriptSrc .= ' '.$viteOrigin;
+            $styleSrc .= ' '.$viteOrigin;
+            $imgSrc .= ' '.$viteOrigin;
+            $fontSrc .= ' '.$viteOrigin;
+            $connectSrc .= ' '.$viteOrigin.' '.preg_replace('#^http#', 'ws', $viteOrigin);
+        }
+
         $response->headers->set(
             'Content-Security-Policy',
-            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+            "default-src 'self'; script-src {$scriptSrc}; style-src {$styleSrc}; img-src {$imgSrc}; font-src {$fontSrc}; connect-src {$connectSrc}; media-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
         );
 
         if ($request->isSecure() && app()->environment('production')) {
@@ -55,5 +77,39 @@ final class AddSecurityHeaders
         }
 
         return $response;
+    }
+
+    /**
+     * Origin of the running Vite dev server, taken from the hot file Laravel's
+     * Vite plugin writes. Returns null outside local/development or when the
+     * file is missing or malformed.
+     */
+    private function viteDevServerOrigin(): ?string
+    {
+        static $origin = false;
+
+        if ($origin !== false) {
+            return $origin;
+        }
+
+        $origin = null;
+
+        if (app()->environment('production')) {
+            return $origin;
+        }
+
+        $hotFile = public_path('hot');
+
+        if (! is_file($hotFile)) {
+            return $origin;
+        }
+
+        $url = trim((string) file_get_contents($hotFile));
+
+        if (preg_match('#^https?://[A-Za-z0-9.\-]+(:\d+)?$#', $url) !== 1) {
+            return $origin;
+        }
+
+        return $origin = rtrim($url, '/');
     }
 }
