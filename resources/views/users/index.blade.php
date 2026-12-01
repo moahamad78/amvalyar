@@ -270,6 +270,8 @@
 
                     @empty
 
+                        @php($filtersActive = collect(['q', 'company_id', 'role_id', 'active'])->contains(fn ($key) => filled(request($key))))
+
                         <tr>
 
                             <td
@@ -278,7 +280,7 @@
                                        text-muted
                                        py-5"
                             >
-                                هنوز کاربری ثبت نشده است.
+                                {{ $filtersActive ? 'هیچ کاربری با این مشخصات پیدا نشد؛ عبارت جست‌وجو یا فیلترها را تغییر دهید.' : 'هنوز کاربری ثبت نشده است.' }}
                             </td>
 
                         </tr>

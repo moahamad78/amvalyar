@@ -246,13 +246,15 @@
 
                     @empty
 
+                        @php($filtersActive = collect(['q', 'employee_id', 'department_id', 'site_id', 'custody_type', 'status'])->contains(fn ($key) => filled(request($key))))
+
                         <tr>
 
                             <td
                                 colspan="8"
                                 class="text-center text-muted py-5"
                             >
-                                هنوز هیچ دارایی ثبت نشده است.
+                                {{ $filtersActive ? 'هیچ دارایی‌ای با این مشخصات پیدا نشد؛ عبارت جست‌وجو یا فیلترها را تغییر دهید.' : 'هنوز هیچ دارایی ثبت نشده است.' }}
                             </td>
 
                         </tr>

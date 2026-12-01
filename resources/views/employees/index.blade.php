@@ -423,13 +423,15 @@
 
                 @empty
 
+                    @php($filtersActive = collect(['search', 'company_id', 'site_id', 'department_id'])->contains(fn ($key) => filled(request($key))))
+
                     <tr>
 
                         <td
                             colspan="10"
                             class="text-center text-muted py-5"
                         >
-                            هنوز پرسنلی ثبت نشده است.
+                            {{ $filtersActive ? 'هیچ پرسنلی با این مشخصات پیدا نشد؛ عبارت جست‌وجو یا فیلترها را تغییر دهید.' : 'هنوز پرسنلی ثبت نشده است.' }}
                         </td>
 
                     </tr>
