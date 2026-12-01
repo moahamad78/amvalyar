@@ -15,7 +15,14 @@ final class PublicSupportTicketController extends Controller
 {
     public function store(Request $request): JsonResponse
     {
-        $payload = $request->all();
+        /*
+         * فقط فیلدهای همین فرم خوانده می‌شوند؛ با all() هر فیلد جدیدی که
+         * روزی به $fillable اضافه شود مسیر mass-assignment باز می‌کرد.
+         */
+        $payload = $request->only([
+            'type', 'name', 'mobile', 'email', 'organization',
+            'message', 'privacy', 'website', 'source_url',
+        ]);
         $payload['mobile'] = $this->normalizeDigits((string) ($payload['mobile'] ?? ''));
 
         $validator = Validator::make($payload, [

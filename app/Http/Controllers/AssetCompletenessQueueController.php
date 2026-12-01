@@ -82,26 +82,28 @@ final class AssetCompletenessQueueController extends Controller
             $query->where(
                 function ($query) use ($search): void {
 
+                    $term = '%' . $search . '%';
+
                     $query
-                        ->where(
+                        ->whereLike(
                             'title',
-                            'like',
-                            '%' . $search . '%'
+                            $term,
+                            caseSensitive: false
                         )
-                        ->orWhere(
+                        ->orWhereLike(
                             'asset_code',
-                            'like',
-                            '%' . $search . '%'
+                            $term,
+                            caseSensitive: false
                         )
-                        ->orWhere(
+                        ->orWhereLike(
                             'inventory_code',
-                            'like',
-                            '%' . $search . '%'
+                            $term,
+                            caseSensitive: false
                         )
-                        ->orWhere(
-                            'asset_code',
-                            'like',
-                            '%' . $search . '%'
+                        ->orWhereLike(
+                            'serial_number',
+                            $term,
+                            caseSensitive: false
                         );
                 }
             );

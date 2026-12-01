@@ -5,6 +5,7 @@ use App\Http\Middleware\EnsureActiveLoginSession;
 use App\Http\Middleware\EnsureCompanySubscription;
 use App\Http\Middleware\EnsureCompanyFeatureAccess;
 use App\Http\Middleware\EnsurePermission;
+use App\Http\Middleware\ForceHttps;
 use App\Http\Middleware\WorkspaceRequestSupport;
 use App\Support\UserFacingErrorMessages;
 use Illuminate\Foundation\Application;
@@ -20,9 +21,20 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
-        $middleware->trustProxies(at: '*');
+        /*
+         * فقط واسط‌های داخلی Docker اجازهٔ تعیین IP و پروتکل کلاینت را دارند.
+         * با «*» هر درخواست مستقیم می‌توانست X-Forwarded-For را جعل کند و
+         * throttle و لاگ‌های حسابرسی را بی‌اثر کند.
+         */
+        $middleware->trustProxies(at: [
+            '127.0.0.1',
+            '10.0.0.0/8',
+            '172.16.0.0/12',
+            '192.168.0.0/16',
+        ]);
 
         $middleware->append(AddSecurityHeaders::class);
+        $middleware->append(ForceHttps::class);
 
         $middleware->appendToGroup(
             'web',

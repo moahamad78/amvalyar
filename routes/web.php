@@ -52,6 +52,7 @@ use App\Http\Controllers\UserController;
 use App\Http\Controllers\WarehouseRecoveryController;
 use App\Http\Controllers\WarehouseInventoryController;
 use App\Http\Controllers\WorkflowController;
+use App\Http\Controllers\WorkflowGraphController;
 use App\Http\Controllers\WorkflowStepController;
 use App\Http\Controllers\WorkspaceController;
 use App\Http\Middleware\EnsureActiveLoginSession;
@@ -831,6 +832,26 @@ Route::match(
     ])
     ->name('workflows.update');
 
+Route::post('/workflows/{workflow}/duplicate-draft', [
+    WorkflowController::class,
+    'duplicateDraft',
+])
+    ->middleware([
+        EnsureActiveLoginSession::class,
+        'permission:workflows.edit',
+    ])
+    ->name('workflows.duplicate-draft');
+
+Route::post('/workflows/{workflow}/publish', [
+    WorkflowController::class,
+    'publish',
+])
+    ->middleware([
+        EnsureActiveLoginSession::class,
+        'permission:workflows.edit',
+    ])
+    ->name('workflows.publish');
+
 Route::delete('/workflows/{workflow}', [
     WorkflowController::class,
     'destroy',
@@ -880,6 +901,36 @@ Route::post('/workflows/{workflow}/steps/reorder', [
         'permission:workflows.edit',
     ])
     ->name('workflows.steps.reorder');
+
+Route::post('/workflows/{workflow}/graph/layout', [
+    WorkflowGraphController::class,
+    'saveLayout',
+])
+    ->middleware([
+        EnsureActiveLoginSession::class,
+        'permission:workflows.edit',
+    ])
+    ->name('workflows.graph.layout');
+
+Route::post('/workflows/{workflow}/graph/edges', [
+    WorkflowGraphController::class,
+    'connect',
+])
+    ->middleware([
+        EnsureActiveLoginSession::class,
+        'permission:workflows.edit',
+    ])
+    ->name('workflows.graph.edges.connect');
+
+Route::delete('/workflows/{workflow}/graph/edges/{edge}', [
+    WorkflowGraphController::class,
+    'destroyEdge',
+])
+    ->middleware([
+        EnsureActiveLoginSession::class,
+        'permission:workflows.edit',
+    ])
+    ->name('workflows.graph.edges.destroy');
 
 /*
 |--------------------------------------------------------------------------
@@ -1796,7 +1847,6 @@ Route::get(
     );
 
 Route::middleware([
-    'web',
     EnsureActiveLoginSession::class,
 ])->group(function () {
 
@@ -1831,7 +1881,6 @@ Route::middleware([
 });
 
 Route::middleware([
-    'web',
     EnsureActiveLoginSession::class,
 ])->group(function () {
 
@@ -1847,7 +1896,6 @@ Route::middleware([
 });
 
 Route::middleware([
-    'web',
     EnsureActiveLoginSession::class,
 ])->group(function () {
 
@@ -1863,7 +1911,7 @@ Route::middleware([
 | Organizational Assets
 |--------------------------------------------------------------------------
 */
-Route::middleware('auth')->group(function (): void {
+Route::middleware(EnsureActiveLoginSession::class)->group(function (): void {
     Route::get(
         '/organizational-assets',
         [OrganizationalAssetController::class, 'index']
@@ -1885,7 +1933,7 @@ Route::middleware('auth')->group(function (): void {
 | Bulk Import
 |--------------------------------------------------------------------------
 */
-Route::middleware('auth')->group(function (): void {
+Route::middleware(EnsureActiveLoginSession::class)->group(function (): void {
     Route::get(
         '/initial-setup',
         [InitialAssetSetupController::class, 'index']
@@ -1925,58 +1973,58 @@ Route::middleware('auth')->group(function (): void {
 Route::post(
     '/bulk-import/employees/commit',
     [BulkImportController::class, 'employeeCommit']
-)->middleware('auth')
+)->middleware(EnsureActiveLoginSession::class)
     ->name('bulk-import.employees.commit');
 
 Route::get(
     '/bulk-import/assets',
     [BulkImportController::class, 'assetIndex']
-)->middleware('auth')
+)->middleware(EnsureActiveLoginSession::class)
     ->name('bulk-import.assets.index');
 
 Route::get(
     '/bulk-import/assets/template',
     [BulkImportController::class, 'assetTemplate']
-)->middleware('auth')
+)->middleware(EnsureActiveLoginSession::class)
     ->name('bulk-import.assets.template');
 
 Route::post(
     '/bulk-import/assets/preview',
     [BulkImportController::class, 'assetPreview']
-)->middleware('auth')
+)->middleware(EnsureActiveLoginSession::class)
     ->name('bulk-import.assets.preview');
 
 Route::post(
     '/bulk-import/assets/commit',
     [BulkImportController::class, 'assetCommit']
-)->middleware('auth')
+)->middleware(EnsureActiveLoginSession::class)
     ->name('bulk-import.assets.commit');
 
 Route::get(
     '/bulk-import/reference-structure',
     [BulkImportController::class, 'referenceStructureIndex']
-)->middleware('auth')
+)->middleware(EnsureActiveLoginSession::class)
     ->name('bulk-import.reference-structure.index');
 
 Route::get(
     '/bulk-import/reference-structure/template',
     [BulkImportController::class, 'referenceStructureTemplate']
-)->middleware('auth')
+)->middleware(EnsureActiveLoginSession::class)
     ->name('bulk-import.reference-structure.template');
 
 Route::post(
     '/bulk-import/reference-structure/preview',
     [BulkImportController::class, 'referenceStructurePreview']
-)->middleware('auth')
+)->middleware(EnsureActiveLoginSession::class)
     ->name('bulk-import.reference-structure.preview');
 
 Route::post(
     '/bulk-import/reference-structure/commit',
     [BulkImportController::class, 'referenceStructureCommit']
-)->middleware('auth')
+)->middleware(EnsureActiveLoginSession::class)
     ->name('bulk-import.reference-structure.commit');
 
-Route::middleware('auth')
+Route::middleware(EnsureActiveLoginSession::class)
     ->prefix('asset-reference')
     ->name('asset-reference.')
     ->group(function () {
@@ -2101,7 +2149,6 @@ Route::get(
 |--------------------------------------------------------------------------
 */
 Route::middleware([
-    'web',
     EnsureActiveLoginSession::class,
 ])->group(function () {
     Route::get('/stocktakes', [StocktakeController::class, 'index'])
@@ -2129,7 +2176,7 @@ Route::middleware([
     Route::post('/stocktakes/{stocktake}/items/{item}/reconciliation/resolve', [StocktakeController::class, 'resolveReconciliation'])
         ->middleware('permission:stocktakes.reconcile')->name('stocktakes.reconciliation.resolve');
 });
-Route::middleware(['auth'])->group(function () {
+Route::middleware([EnsureActiveLoginSession::class])->group(function () {
     Route::get('/company-storage-profiles', [CompanyStorageProfileController::class, 'index'])->middleware('permission:company_storage.manage')->name('company-storage-profiles.index');
     Route::get('/company-storage-profiles/guide', [CompanyStorageProfileController::class, 'guide'])->middleware('permission:company_storage.manage')->name('company-storage-profiles.guide');
     Route::get('/company-storage-profiles/create', [CompanyStorageProfileController::class, 'create'])->middleware('permission:company_storage.manage')->name('company-storage-profiles.create');

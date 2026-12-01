@@ -189,7 +189,7 @@
 
                         @if($alert['detected_at'])
                             —
-                            {{ $alert['detected_at']->format('Y/m/d H:i') }}
+                            {{ \App\Support\JalaliDate::dateTime($alert['detected_at']) }}
                         @endif
                     </div>
                 </div>

@@ -79,7 +79,17 @@ final class AssetReportFilters
         }
         if (trim($filters['search'] ?? '') !== '') {
             $term = '%'.trim($filters['search']).'%';
-            $query->where(fn (Builder $q) => $q->where('title', 'like', $term)->orWhere('asset_code', 'like', $term)->orWhere('inventory_code', 'like', $term)->orWhere('serial_number', 'like', $term)->orWhere('brand', 'like', $term));
+            /*
+             * whereLike با caseSensitive:false روی PostgreSQL به ILIKE ترجمه
+             * می‌شود؛ LIKE خام در Postgres به بزرگی و کوچکی حروف حساس است و
+             * جستجو روی SQLite (تست‌ها) سبز ولی در production خراب بود.
+             */
+            $query->where(fn (Builder $q) => $q
+                ->whereLike('title', $term, caseSensitive: false)
+                ->orWhereLike('asset_code', $term, caseSensitive: false)
+                ->orWhereLike('inventory_code', $term, caseSensitive: false)
+                ->orWhereLike('serial_number', $term, caseSensitive: false)
+                ->orWhereLike('brand', $term, caseSensitive: false));
         }
         return $query;
     }

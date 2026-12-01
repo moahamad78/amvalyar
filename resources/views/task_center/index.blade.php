@@ -266,22 +266,14 @@
 
                                 <td>
 
-                                    {{
-                                        $task['activated_at']
-                                            ?->format('Y/m/d H:i')
-                                        ?? '—'
-                                    }}
+                                    {{ \App\Support\JalaliDate::dateTime($task['activated_at'], '—') }}
 
                                 </td>
 
 
                                 <td>
 
-                                    {{
-                                        $task['due_at']
-                                            ?->format('Y/m/d H:i')
-                                        ?? 'بدون سررسید'
-                                    }}
+                                    {{ \App\Support\JalaliDate::dateTime($task['due_at'], 'بدون سررسید') }}
 
                                 </td>
 

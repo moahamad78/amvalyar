@@ -48,7 +48,7 @@
     <section class="block" id="security"><div class="shell security-wrap"><div class="security-copy"><span class="section-no">03 / CONTROL</span><h2>اعتماد، بخشی از معماری محصول است.</h2><p>دسترسی کاربران، مرز اطلاعات سازمان‌ها و عملیات حساس به‌صورت کنترل‌شده طراحی شده‌اند تا داده‌های دارایی فقط در اختیار افراد مجاز باشند.</p></div><div class="checks"><div class="check"><b>تفکیک اطلاعات سازمان‌ها</b><small>مرزبندی داده‌ها در تمام مسیرهای عملیاتی</small></div><div class="check"><b>دسترسی مبتنی بر نقش</b><small>مجوزهای دقیق متناسب با مسئولیت هر کاربر</small></div><div class="check"><b>ثبت رویدادهای کلیدی</b><small>ردیابی تصمیم‌ها و تغییرات مهم دارایی</small></div><div class="check"><b>آمادگی عملیاتی</b><small>کنترل سلامت، پشتیبان‌گیری و بازیابی</small></div></div></div></section>
     <section class="final" id="contact"><div class="shell final-box"><h2>مدیریت دارایی را از حدس به اطمینان برسانید.</h2><p>برای آشنایی با راهکار، دریافت دمو یا پشتیبانی محصول، درخواست‌تان را مستقیم برای تیم اموال‌یار بفرستید.</p><button class="primary-cta" type="button" data-support-type="demo">درخواست مشاوره و دمو <span>←</span></button></div></section>
 </main>
-<footer><div class="shell footer-inner"><img src="{{ asset('branding/amvalyar-logo-original.svg') }}" alt="اموال‌یار"><span>© {{ date('Y') }} اموال‌یار — سامانه مدیریت اموال و دارایی‌های سازمانی</span><span>amvalyar.ir</span></div></footer>
+<footer><div class="shell footer-inner"><img src="{{ asset('branding/amvalyar-logo-original.svg') }}" alt="اموال‌یار"><span>© {{ \App\Support\JalaliDate::year() }} اموال‌یار — سامانه مدیریت اموال و دارایی‌های سازمانی</span><span>amvalyar.ir</span></div></footer>
 @include('partials.public-support-widget')
 </body>
 </html>

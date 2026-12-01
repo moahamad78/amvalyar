@@ -185,6 +185,7 @@ final class AssetFinancialControlTest extends TestCase
         [$user] = $this->fixture(['assets.create']);
 
         $this->actingAs($user)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
             ->get(route('bulk-import.assets.index'))
             ->assertForbidden();
     }

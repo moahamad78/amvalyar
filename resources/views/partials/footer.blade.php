@@ -11,7 +11,7 @@
     "
 >
 
-    © {{ date('Y') }}
+    © {{ \App\Support\JalaliDate::year() }}
     سیستم مدیریت اموال |
     نسخه 1.0
 

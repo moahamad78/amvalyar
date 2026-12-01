@@ -75,6 +75,6 @@ final class AssetRepairReportController extends Controller
             ->when($filters['to'] ?? null, fn ($q, $value) => $q->whereDate('reported_at', '<=', $value))
             ->when($filters['repair_type'] ?? null, fn ($q, $value) => $q->whereHas('workOrder', fn ($wo) => $wo->withoutGlobalScopes()->where('repair_type', $value)))
             ->when($filters['outcome'] ?? null, fn ($q, $value) => $q->whereHas('workOrder', fn ($wo) => $wo->withoutGlobalScopes()->where('outcome', $value)))
-            ->when($filters['provider'] ?? null, fn ($q, $value) => $q->whereHas('workOrder', fn ($wo) => $wo->withoutGlobalScopes()->where('external_provider_name', 'like', '%'.trim($value).'%')));
+            ->when($filters['provider'] ?? null, fn ($q, $value) => $q->whereHas('workOrder', fn ($wo) => $wo->withoutGlobalScopes()->whereLike('external_provider_name', '%'.trim($value).'%', caseSensitive: false)));
     }
 }

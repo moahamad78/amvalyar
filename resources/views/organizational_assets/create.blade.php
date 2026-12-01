@@ -24,6 +24,25 @@
                 </div>
             </div>
 
+            <form method="GET" action="{{ route('organizational-assets.create') }}" class="mb-3">
+                <div class="input-group">
+                    <input
+                        type="search"
+                        name="q"
+                        value="{{ request('q') }}"
+                        class="form-control"
+                        maxlength="100"
+                        placeholder="جستجوی نام، کد اموال یا کد انبار"
+                    >
+                    <button class="btn btn-outline-secondary" type="submit">
+                        جستجو
+                    </button>
+                </div>
+                <div class="form-text">
+                    حداکثر ۳۰۰ دارایی نمایش داده می‌شود؛ برای دیدن بقیه جستجو را دقیق‌تر کنید.
+                </div>
+            </form>
+
             <div class="card shadow-sm">
                 <div class="card-body">
                     <form

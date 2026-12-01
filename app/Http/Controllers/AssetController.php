@@ -42,10 +42,12 @@ final class AssetController extends Controller
             ->with(['category', 'assetType', 'custodyEmployee', 'custodyDepartment', 'currentSite'])
             ->when($filters['q'] ?? null, function ($query, string $q): void {
                 $query->where(function ($search) use ($q): void {
-                    $search->where('title', 'like', '%'.$q.'%')
-                        ->orWhere('inventory_code', 'like', '%'.$q.'%')
-                        ->orWhere('asset_code', 'like', '%'.$q.'%')
-                        ->orWhere('serial_number', 'like', '%'.$q.'%');
+                    $term = '%'.$q.'%';
+
+                    $search->whereLike('title', $term, caseSensitive: false)
+                        ->orWhereLike('inventory_code', $term, caseSensitive: false)
+                        ->orWhereLike('asset_code', $term, caseSensitive: false)
+                        ->orWhereLike('serial_number', $term, caseSensitive: false);
                 });
             })
             ->when($filters['employee_id'] ?? null, function ($query, $employeeId): void {

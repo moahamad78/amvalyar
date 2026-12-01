@@ -13,6 +13,8 @@ use Modules\Core\Domain\Security\ValueObjects\SessionId;
 
 final class EnsureActiveLoginSession
 {
+    private const TOUCH_INTERVAL_SECONDS = 300;
+
     public function __construct(
         private LoginSessionRepositoryInterface $sessionRepository
     ) {
@@ -66,9 +68,19 @@ final class EnsureActiveLoginSession
                 ]);
         }
 
-        $session->touch();
+        /*
+         * به‌روزرسانی زمان فعالیت در هر درخواست یعنی یک UPDATE برای هر
+         * درخواست. با آستانهٔ پنج دقیقه، فعالیت نشست دقیق می‌ماند ولی جدول
+         * sessions و دیسک سرور زیر بار نمی‌رود.
+         */
+        if (
+            time() - $session->lastActivityAt()->getTimestamp()
+            >= self::TOUCH_INTERVAL_SECONDS
+        ) {
+            $session->touch();
 
-        $this->sessionRepository->save($session);
+            $this->sessionRepository->save($session);
+        }
 
         $request->attributes->set('active_login_session_verified', true);
         return $next($request);

@@ -14,7 +14,15 @@ final class AddSecurityHeaders
     {
         $response = $next($request);
 
-        if ($request->route()?->gatherMiddleware() && in_array(EnsureActiveLoginSession::class, $request->route()->gatherMiddleware(), true)) {
+        /*
+         * هر پاسخ یک کاربر واردشده محرمانه است، نه فقط مسیرهایی که
+         * EnsureActiveLoginSession را در فهرست میدل‌ور دارند.
+         */
+        $routeMiddleware = $request->route()?->gatherMiddleware() ?? [];
+        $isPrivate = $request->user() !== null
+            || in_array(EnsureActiveLoginSession::class, $routeMiddleware, true);
+
+        if ($isPrivate) {
             $response->headers->set('Cache-Control', 'no-store, private, max-age=0, must-revalidate');
             $response->headers->set('Pragma', 'no-cache');
             $response->headers->set('Expires', '0');
@@ -27,6 +35,16 @@ final class AddSecurityHeaders
         $response->headers->set(
             'Permissions-Policy',
             ($cameraAllowed ? 'camera=(self)' : 'camera=()').', microphone=(), geolocation=(), payment=(), usb=()'
+        );
+
+        /*
+         * 'unsafe-inline' برای اسکریپت و استایل لازم است چون ویوها اسکریپت
+         * درون‌خطی دارند؛ با این حال منبع خارجی، iframe، object و base جعل‌شده
+         * بسته می‌شود.
+         */
+        $response->headers->set(
+            'Content-Security-Policy',
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
         );
 
         if ($request->isSecure() && app()->environment('production')) {

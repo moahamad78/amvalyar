@@ -16,7 +16,7 @@
 @php($scopeLabels=['company'=>'کل شرکت','site'=>'سایت','department'=>'واحد','location'=>'محل'])
 @foreach($stocktakes as $s)<tr>
 <td>{{ $s->code }}</td><td>{{ $s->title }}</td><td>{{ $scopeLabels[$s->scope_type] ?? $s->scope_type }}</td>
-<td>{{ $statusLabels[$s->status] ?? $s->status }}</td><td>{{ $s->planned_date?->format('Y/m/d') ?? '—' }}</td>
+<td>{{ $statusLabels[$s->status] ?? $s->status }}</td><td>{{ \App\Support\JalaliDate::date($s->planned_date, '—') }}</td>
 <td><a href="{{ route('stocktakes.show',$s) }}" class="btn btn-sm btn-outline-secondary">مشاهده</a></td>
 </tr>@endforeach
 </tbody></table></div>{{ $stocktakes->links() }}

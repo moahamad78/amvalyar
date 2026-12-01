@@ -26,10 +26,12 @@ final class SupportTicketController extends Controller
             ->when($filters['type'] ?? null, fn ($query, $type) => $query->where('type', $type))
             ->when($filters['q'] ?? null, function ($query, $term): void {
                 $query->where(function ($inner) use ($term): void {
-                    $inner->where('tracking_code', 'like', "%{$term}%")
-                        ->orWhere('name', 'like', "%{$term}%")
-                        ->orWhere('mobile', 'like', "%{$term}%")
-                        ->orWhere('organization', 'like', "%{$term}%");
+                    $like = "%{$term}%";
+
+                    $inner->whereLike('tracking_code', $like, caseSensitive: false)
+                        ->orWhereLike('name', $like, caseSensitive: false)
+                        ->orWhereLike('mobile', $like, caseSensitive: false)
+                        ->orWhereLike('organization', $like, caseSensitive: false);
                 });
             })
             ->latest()

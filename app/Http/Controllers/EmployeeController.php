@@ -80,25 +80,27 @@ final class EmployeeController extends Controller
             $query->where(
                 function ($q) use ($search): void {
 
-                    $q->where(
+                    $term = '%' . $search . '%';
+
+                    $q->whereLike(
                         'display_name',
-                        'like',
-                        '%' . $search . '%'
+                        $term,
+                        caseSensitive: false
                     )
-                    ->orWhere(
+                    ->orWhereLike(
                         'personnel_code',
-                        'like',
-                        '%' . $search . '%'
+                        $term,
+                        caseSensitive: false
                     )
-                    ->orWhere(
+                    ->orWhereLike(
                         'job_title',
-                        'like',
-                        '%' . $search . '%'
+                        $term,
+                        caseSensitive: false
                     )
-                    ->orWhere(
+                    ->orWhereLike(
                         'national_code',
-                        'like',
-                        '%' . $search . '%'
+                        $term,
+                        caseSensitive: false
                     );
                 }
             );

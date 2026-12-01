@@ -32,6 +32,9 @@ services:
       DB_DATABASE: ${POSTGRES_DB:-amvalyar}
       DB_USERNAME: ${POSTGRES_USER:-amvalyar}
       DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}
+      # The container has no system cron, so the entrypoint runs the scheduler
+      # loop itself. It is on by default on the VPS because nothing else does.
+      SCHEDULER_ENABLED: ${SCHEDULER_ENABLED:-true}
     depends_on:
       postgres:
         condition: service_healthy
@@ -50,6 +53,7 @@ services:
     ports:
       - "80:80"
       - "443:443"
+      - "443:443/udp"
     volumes:
       - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data

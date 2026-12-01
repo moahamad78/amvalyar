@@ -162,7 +162,7 @@
                             "
                         >
                             @if(in_array($element['type'], ['qr', 'barcode'], true))
-                                {!! $element['svg'] !!}
+                                {!! \App\Support\SvgSanitizer::sanitize((string) $element['svg']) !!}
                             @else
                                 @if($element['label'] !== '' && $element['type'] === 'field')
                                     <span class="field-label">{{ $element['label'] }}:</span>

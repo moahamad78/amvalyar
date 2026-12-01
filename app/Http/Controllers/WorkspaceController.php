@@ -90,7 +90,26 @@ final class WorkspaceController extends Controller
             ];
         }
         $charts = [];
+        $groups = array_keys(\App\Services\AssetAnalytics::GROUPS);
+
         foreach ($definitions as $definition) {
+            $definition = is_array($definition) ? $definition : [];
+
+            /*
+             * نمودار ذخیره‌شده ممکن است از نسخهٔ قدیمی یا دادهٔ دست‌کاری‌شده
+             * گروه نامعتبر داشته باشد؛ AssetAnalytics با کلید ناموجود خطای ۵۰۰
+             * می‌داد.
+             */
+            $definition['group'] = in_array($definition['group'] ?? null, $groups, true)
+                ? $definition['group']
+                : 'category';
+            $definition['metric'] = in_array($definition['metric'] ?? null, ['count', 'value'], true)
+                ? $definition['metric']
+                : 'count';
+            $definition['kind'] = in_array($definition['kind'] ?? null, ['bar', 'donut', 'table'], true)
+                ? $definition['kind']
+                : 'bar';
+
             if ($definition['metric'] === 'value' && !app(\App\Services\RoleAccessService::class)->financial($request->user())) {
                 continue;
             }

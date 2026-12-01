@@ -4,6 +4,7 @@ namespace Tests\Feature\Storage;
 use App\Models\Company;
 use App\Models\CompanyStorageProfile;
 use App\Models\User;
+use App\Http\Middleware\EnsureActiveLoginSession;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
@@ -25,6 +26,7 @@ final class CompanyStorageProfileUiTest extends TestCase
    $profile=CompanyStorageProfile::withoutGlobalScopes()->create(['company_id'=>$company->id,'name'=>'Private','driver'=>'s3','bucket'=>'b','access_key'=>'ACCESS-SHOULD-NOT-LEAK','secret_key'=>'SECRET-SHOULD-NOT-LEAK','is_active'=>true]);
    $this->actingAs($user);
    if(!$user->isSuperAdmin()&&!$user->hasPermission('company_storage.manage')){$this->markTestSkipped('Fixture user lacks storage permission.');}
+   $this->withoutMiddleware(EnsureActiveLoginSession::class);
    $this->get(route('company-storage-profiles.edit',$profile))->assertOk()->assertDontSee('ACCESS-SHOULD-NOT-LEAK')->assertDontSee('SECRET-SHOULD-NOT-LEAK');
  }
  public function test_cross_tenant_profile_is_not_resolved_by_controller(): void
@@ -34,6 +36,7 @@ final class CompanyStorageProfileUiTest extends TestCase
    $foreign=CompanyStorageProfile::withoutGlobalScopes()->create(['company_id'=>$companies[1]->id,'name'=>'Foreign','driver'=>'s3','bucket'=>'b','is_active'=>true]);
    $this->actingAs($user);
    if(!$user->hasPermission('company_storage.manage')){$this->markTestSkipped('Fixture user lacks permission.');}
+   $this->withoutMiddleware(EnsureActiveLoginSession::class);
    $this->get(route('company-storage-profiles.edit',$foreign))->assertNotFound();
  }
 }

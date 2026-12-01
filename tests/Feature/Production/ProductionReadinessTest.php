@@ -15,7 +15,7 @@ final class ProductionReadinessTest extends TestCase
             'app.debug' => true,
             'app.url' => 'http://example.test',
             'database.default' => 'sqlite',
-            'queue.default' => 'sync',
+            'queue.default' => 'null',
             'cache.default' => 'array',
             'session.driver' => 'array',
             'session.secure' => false,

@@ -40,7 +40,7 @@
 
 
     <link
-        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.rtl.min.css"
+        href="{{ asset('vendor/bootstrap/bootstrap.rtl.min.css') }}"
         rel="stylesheet"
     >
 

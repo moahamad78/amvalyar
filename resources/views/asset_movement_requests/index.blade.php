@@ -104,7 +104,7 @@
                                 </td>
 
                                 <td>
-                                    {{ $movement->created_at?->format('Y/m/d H:i') }}
+                                    {{ \App\Support\JalaliDate::dateTime($movement->created_at, '—') }}
                                 </td>
 
                                 <td>

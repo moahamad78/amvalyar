@@ -41,9 +41,11 @@ final class OrganizationalAssetController extends Controller
             ->with(['custodyDepartment', 'currentSite', 'currentLocation'])
             ->when($filters['q'] ?? null, function (Builder $query, string $q): void {
                 $query->where(function (Builder $search) use ($q): void {
-                    $search->where('title', 'like', '%'.$q.'%')
-                        ->orWhere('asset_code', 'like', '%'.$q.'%')
-                        ->orWhere('inventory_code', 'like', '%'.$q.'%');
+                    $term = '%'.$q.'%';
+
+                    $search->whereLike('title', $term, caseSensitive: false)
+                        ->orWhereLike('asset_code', $term, caseSensitive: false)
+                        ->orWhereLike('inventory_code', $term, caseSensitive: false);
                 });
             })
             ->when($filters['department_id'] ?? null, function (Builder $query, $id): void {
@@ -82,6 +84,15 @@ final class OrganizationalAssetController extends Controller
             $user
         );
 
+        $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        /*
+         * قبلاً همهٔ دارایی‌های انبار بدون سقف در یک <select> ریخته می‌شد؛
+         * با چند هزار قلم صفحه کند و غیرقابل استفاده می‌شد. جستجو سروری است
+         * و فهرست به یک سقف منطقی محدود می‌شود.
+         */
         $assets =
             Asset::query()
                 ->where(function (Builder $query): void {
@@ -95,7 +106,17 @@ final class OrganizationalAssetController extends Controller
                               );
                         });
                 })
+                ->when($filters['q'] ?? null, function (Builder $query, string $q): void {
+                    $term = '%'.$q.'%';
+
+                    $query->where(fn (Builder $search) => $search
+                        ->whereLike('title', $term, caseSensitive: false)
+                        ->orWhereLike('asset_code', $term, caseSensitive: false)
+                        ->orWhereLike('inventory_code', $term, caseSensitive: false)
+                        ->orWhereLike('serial_number', $term, caseSensitive: false));
+                })
                 ->orderBy('title')
+                ->limit(300)
                 ->get();
 
         $sites =

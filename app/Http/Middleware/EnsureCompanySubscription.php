@@ -68,15 +68,19 @@ final class EnsureCompanySubscription
         }
 
         /*
+         * مقایسهٔ روز تقویمی تهران، نه روز UTC؛
+         * وگرنه پایان اشتراک چند ساعت زودتر بسته می‌شود.
+         */
+        $today = today(
+            config('app.display_timezone', 'Asia/Tehran')
+        )->toDateString();
+
+        /*
          * اشتراک هنوز شروع نشده.
          */
         if (
             $company->license_start !== null
-            && today()->lt(
-                $company->license_start
-                    ->copy()
-                    ->startOfDay()
-            )
+            && $today < $company->license_start->toDateString()
         ) {
             return $this->forceLogout(
                 $request,
@@ -90,11 +94,7 @@ final class EnsureCompanySubscription
          */
         if (
             $company->license_end !== null
-            && today()->gt(
-                $company->license_end
-                    ->copy()
-                    ->startOfDay()
-            )
+            && $today > $company->license_end->toDateString()
         ) {
             return $this->forceLogout(
                 $request,

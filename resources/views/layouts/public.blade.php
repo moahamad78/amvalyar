@@ -37,7 +37,7 @@
 <a class="skip" href="#main">رفتن به محتوای اصلی</a>
 <header class="site-header"><nav class="shell nav" aria-label="منوی عمومی"><a class="brand" href="{{ url('/') }}"><img src="{{ asset('branding/amvalyar-logo-original.svg') }}" alt="اموال‌یار"></a><div class="links"><a href="{{ route('public.features') }}">راهکارها</a><a href="{{ route('public.asset-management') }}">مدیریت اموال</a><a href="{{ route('public.barcode-stocktake') }}">انبارگردانی بارکدی</a><a href="{{ route('public.guides') }}">راهنما</a><a class="login" href="{{ route('login') }}">ورود به سامانه</a></div></nav></header>
 <main id="main">@yield('content')</main>
-<footer><div class="shell footer"><img src="{{ asset('branding/amvalyar-logo-original-light.svg') }}" alt="اموال‌یار"><span>سامانه مدیریت اموال و دارایی‌های سازمانی</span><span>© {{ date('Y') }} اموال‌یار</span></div></footer>
+<footer><div class="shell footer"><img src="{{ asset('branding/amvalyar-logo-original-light.svg') }}" alt="اموال‌یار"><span>سامانه مدیریت اموال و دارایی‌های سازمانی</span><span>© {{ \App\Support\JalaliDate::year() }} اموال‌یار</span></div></footer>
 @include('partials.public-support-widget')
 </body>
 </html>

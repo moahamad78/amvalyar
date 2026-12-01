@@ -26,7 +26,15 @@ final class WarehouseInventoryController extends Controller
         if ($selectedSiteId !== null && ! $sites->contains('id', (int) $selectedSiteId)) abort(404);
         $base = Asset::query()->where('status', 'warehouse')->where('custody_type', 'warehouse')
             ->when($selectedSiteId, fn ($q) => $q->where('current_site_id', $selectedSiteId))
-            ->when($filters['q'] ?? null, fn ($q, $term) => $q->where(fn ($search) => $search->where('title', 'like', '%'.$term.'%')->orWhere('asset_code', 'like', '%'.$term.'%')->orWhere('inventory_code', 'like', '%'.$term.'%')->orWhere('serial_number', 'like', '%'.$term.'%')));
+            ->when($filters['q'] ?? null, function ($q, $term): void {
+                $like = '%'.$term.'%';
+
+                $q->where(fn ($search) => $search
+                    ->whereLike('title', $like, caseSensitive: false)
+                    ->orWhereLike('asset_code', $like, caseSensitive: false)
+                    ->orWhereLike('inventory_code', $like, caseSensitive: false)
+                    ->orWhereLike('serial_number', $like, caseSensitive: false));
+            });
         $assets = (clone $base)->with(['category', 'assetType', 'currentSite'])->latest('id')->paginate(30)->withQueryString();
         $summary = ['all' => (clone $base)->count(), 'coded' => (clone $base)->whereNotNull('asset_code')->count(), 'pending_code' => (clone $base)->whereNull('asset_code')->count()];
         return view('warehouse-inventory.index', compact('assets', 'sites', 'summary'));

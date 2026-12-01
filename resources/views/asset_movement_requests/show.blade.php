@@ -155,7 +155,7 @@
                     </div>
 
                     <div>
-                        {{ $assetMovementRequest->submitted_at?->format('Y/m/d H:i') ?? '—' }}
+                        {{ \App\Support\JalaliDate::dateTime($assetMovementRequest->submitted_at, '—') }}
                     </div>
                 </div>
 
@@ -166,7 +166,7 @@
                     </div>
 
                     <div>
-                        {{ $assetMovementRequest->completed_at?->format('Y/m/d H:i') ?? '—' }}
+                        {{ \App\Support\JalaliDate::dateTime($assetMovementRequest->completed_at, '—') }}
                     </div>
                 </div>
 

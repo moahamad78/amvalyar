@@ -37,9 +37,9 @@ final class AssetPlatePrintController extends Controller
                     $query->where(
                         function ($inner) use ($search): void {
                             $inner
-                                ->where('asset_code', 'like', "%{$search}%")
-                                ->orWhere('title', 'like', "%{$search}%")
-                                ->orWhere('serial_number', 'like', "%{$search}%");
+                                ->whereLike('asset_code', "%{$search}%", caseSensitive: false)
+                                ->orWhereLike('title', "%{$search}%", caseSensitive: false)
+                                ->orWhereLike('serial_number', "%{$search}%", caseSensitive: false);
                         }
                     );
                 }

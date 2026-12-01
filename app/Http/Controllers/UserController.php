@@ -57,7 +57,12 @@ final class UserController extends Controller
         ]);
         $query = $this->visibleUsersQuery($request->user());
         if (! empty($data['q'])) {
-            $query->where(fn ($q) => $q->where('name', 'like', '%'.$data['q'].'%')->orWhere('username', 'like', '%'.$data['q'].'%')->orWhere('email', 'like', '%'.$data['q'].'%'));
+            $term = '%'.$data['q'].'%';
+
+            $query->where(fn (Builder $q) => $q
+                ->whereLike('name', $term, caseSensitive: false)
+                ->orWhereLike('username', $term, caseSensitive: false)
+                ->orWhereLike('email', $term, caseSensitive: false));
         }
         if ($request->user()->isSuperAdmin() && ! empty($data['company_id'])) {
             $query->where('company_id', $data['company_id']);

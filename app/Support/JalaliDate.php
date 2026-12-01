@@ -77,6 +77,28 @@ final class JalaliDate
     }
 
 
+    public static function year(
+        DateTimeInterface|CarbonInterface|string|null $value = null,
+        string $empty = '-'
+    ): string {
+        if ($value === null) {
+            $value = Carbon::now();
+        }
+
+        if ($value === '') {
+            return $empty;
+        }
+
+        try {
+            return Jalalian::fromCarbon(
+                self::toCarbon($value)
+            )->format('Y');
+        } catch (Throwable) {
+            return $empty;
+        }
+    }
+
+
     /*
      |--------------------------------------------------------------------------
      | Jalali -> Gregorian
@@ -244,6 +266,14 @@ final class JalaliDate
     private static function toCarbon(
         DateTimeInterface|CarbonInterface|string $value
     ): Carbon {
+        return self::parse($value)
+            ->setTimezone(self::displayTimezone());
+    }
+
+
+    private static function parse(
+        DateTimeInterface|CarbonInterface|string $value
+    ): Carbon {
         if (
             $value instanceof CarbonInterface
         ) {
@@ -264,6 +294,15 @@ final class JalaliDate
 
         return Carbon::parse(
             $value
+        );
+    }
+
+
+    private static function displayTimezone(): string
+    {
+        return (string) config(
+            'app.display_timezone',
+            'Asia/Tehran'
         );
     }
 }
