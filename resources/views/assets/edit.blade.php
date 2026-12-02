@@ -4,28 +4,30 @@
 
 @section('content')
 
-<div class="container-fluid">
+<div class="container py-2">
 
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <x-page-header
+        eyebrow="پروندهٔ دارایی"
+        title="ویرایش دارایی"
+        :subtitle="$asset->title.(($asset->asset_code) ? ' — '.$asset->asset_code : '')"
+    >
+        <x-slot:actions>
+            <a href="{{ route('assets.show', $asset) }}" class="btn btn-outline-primary">
+                <i class="bi bi-eye" aria-hidden="true"></i>
+                مشاهدهٔ پرونده
+            </a>
 
-        <h3 class="mb-0">
-
-            ویرایش دارایی
-
-        </h3>
-
-        <a
-            href="{{ route('assets.index') }}"
-            class="btn btn-secondary"
-        >
-            بازگشت
-        </a>
-
-    </div>
+            <a href="{{ route('assets.index') }}" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                بازگشت
+            </a>
+        </x-slot:actions>
+    </x-page-header>
 
     @include('partials.alerts')
 
-    <form enctype="multipart/form-data"
+    <form
+        enctype="multipart/form-data"
         action="{{ route('assets.update',$asset) }}"
         method="POST"
     >
@@ -35,15 +37,20 @@
 
         @include('assets.form')
 
-        <div class="mt-3">
+        <div class="card mt-3">
+            <div class="card-body d-flex justify-content-between align-items-center gap-2 flex-wrap">
+                <div class="text-muted small">
+                    تغییر دسته‌بندی یا نوع دارایی کددار، علت مستند لازم دارد.
+                </div>
 
-            <button
-                type="submit"
-                class="btn btn-success"
-            >
-                ذخیره تغییرات
-            </button>
-
+                <div class="d-flex gap-2">
+                    <a href="{{ route('assets.show', $asset) }}" class="btn btn-outline-secondary">انصراف</a>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-check2" aria-hidden="true"></i>
+                        ذخیره تغییرات
+                    </button>
+                </div>
+            </div>
         </div>
 
     </form>
