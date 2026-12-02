@@ -25,6 +25,7 @@ use App\Services\AssetCustodyService;
 use App\Services\InventoryAssetAllocationService;
 use App\Services\DeliveryDisputeReplacementReviewService;
 use App\Services\DeliveryDisputeReplacementDeliveryService;
+use App\Services\RoleAccessService;
 use Illuminate\View\View;
 
 final class DeliveryDisputeController extends Controller
@@ -56,6 +57,17 @@ final class DeliveryDisputeController extends Controller
                 'company_id',
                 $user->company_id
             );
+
+            /*
+             * Self-scope roles (personnel confirming their own receipt)
+             * only see the disputes reported on their own requests.
+             */
+            if (app(RoleAccessService::class)->scope($user) === 'self') {
+                $query->whereHas(
+                    'inventoryRequest',
+                    fn ($query) => $query->where('requester_user_id', $user->id)
+                );
+            }
         }
 
         $disputes =

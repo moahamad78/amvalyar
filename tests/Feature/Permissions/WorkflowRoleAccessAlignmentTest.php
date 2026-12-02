@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Feature\Permissions;
 
 use App\Models\AssetMovementRequest;
+use App\Models\DeliveryDispute;
+use App\Models\InventoryRequest;
 use App\Models\User;
 use App\Services\AssetMovementAuthorizationService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -108,6 +110,46 @@ final class WorkflowRoleAccessAlignmentTest extends TestCase
             $this->get(route('asset-movement-requests.create'))
                 ->assertOk();
         }
+    }
+
+    public function test_personnel_only_see_delivery_disputes_of_their_own_requests(): void
+    {
+        $employee = $this->userFor('employee');
+        $unitManager = $this->userFor('unit_manager');
+
+        $ownDispute = $this->disputeFor($employee, 'AUDIT-OWN-DISPUTE');
+        $foreignDispute = $this->disputeFor($unitManager, 'AUDIT-FOREIGN-DISPUTE');
+
+        $this->loginAs($employee);
+
+        $this->get(route('delivery-disputes.index'))
+            ->assertOk()
+            ->assertSee($ownDispute->inventoryRequest->request_number)
+            ->assertDontSee($foreignDispute->inventoryRequest->request_number);
+    }
+
+    private function disputeFor(User $requester, string $requestNumber): DeliveryDispute
+    {
+        $inventoryRequest = InventoryRequest::withoutGlobalScopes()->create([
+            'company_id' => $requester->company_id,
+            'request_number' => $requestNumber,
+            'requester_user_id' => $requester->id,
+            'status' => 'awaiting_receipt',
+        ]);
+
+        $dispute = new DeliveryDispute();
+        $dispute->forceFill([
+            'company_id' => $requester->company_id,
+            'inventory_request_id' => $inventoryRequest->id,
+            'reported_by_user_id' => $requester->id,
+            'status' => 'warehouse_pending',
+            'reason_code' => 'damaged',
+            'reported_at' => now(),
+        ])->save();
+
+        $dispute->setRelation('inventoryRequest', $inventoryRequest);
+
+        return $dispute;
     }
 
     private function userFor(string $roleName): User
