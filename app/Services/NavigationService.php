@@ -186,6 +186,10 @@ $this->push(
                     'asset_manager'
                 )
                 ||
+                $user->hasRole(
+                    'chief_asset_keeper'
+                )
+                ||
                 $counts['asset_manager']
                 >
                 0
