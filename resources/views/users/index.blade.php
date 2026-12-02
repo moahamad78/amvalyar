@@ -34,7 +34,7 @@
 
         <div>
 
-            <h1 class="h3 mb-1">
+            <h1 class="app-page-title">
                 مدیریت کاربران
             </h1>
 

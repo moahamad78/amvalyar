@@ -15,7 +15,7 @@
 
         <div>
 
-            <h2 class="mb-1">
+            <h2 class="app-page-title">
                 مدیریت پرسنل
             </h2>
 

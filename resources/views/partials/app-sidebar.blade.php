@@ -1,18 +1,62 @@
 @php
-    $sidebarGroups = app(
-        \App\Services\NavigationService::class
-    )->forUser($currentUser);
+    $sidebarGroups = app(\App\Services\NavigationService::class)->forUser($currentUser);
 
     $operationalAlertCount =
-        app(\App\Services\RoleAccessService::class)->scope($currentUser) !== 'self' && \Illuminate\Support\Facades\Route::has(
-            'operational-alerts.index'
-        )
-            ? app(
-                \App\Services\OperationalAlertService::class
-            )->countFor(
-                $currentUser
-            )
+        app(\App\Services\RoleAccessService::class)->scope($currentUser) !== 'self'
+        && \Illuminate\Support\Facades\Route::has('operational-alerts.index')
+            ? app(\App\Services\OperationalAlertService::class)->countFor($currentUser)
             : 0;
+
+    $groupIcons = [
+        'کارهای من' => 'check2-square',
+        'درخواست‌ها و عملیات' => 'inbox',
+        'کارتابل من' => 'clipboard-check',
+        'اموال' => 'box-seam',
+        'ساختار سازمانی' => 'diagram-3',
+        'مدیریت' => 'sliders2',
+        'گزارش و تنظیمات شخصی' => 'graph-up-arrow',
+    ];
+
+    $itemIcons = [
+        'task-center.index' => 'check2-square',
+        'inventory-requests.index' => 'box-arrow-in-down',
+        'stocktakes.index' => 'clipboard-data',
+        'asset-movement-requests.index' => 'arrow-left-right',
+        'approvals.index' => 'clipboard-check',
+        'specialist-approvals.index' => 'person-gear',
+        'warehouse-recoveries.index' => 'arrow-counterclockwise',
+        'final-warehouse-deliveries.index' => 'truck',
+        'asset-manager-requests.index' => 'person-check',
+        'assets.index' => 'box-seam',
+        'warehouse-inventory.index' => 'boxes',
+        'warehouse-accesses.index' => 'key',
+        'asset-scanner.index' => 'upc-scan',
+        'organizational-assets.index' => 'building',
+        'asset-repairs.index' => 'tools',
+        'asset-transactions.index' => 'arrow-left-right',
+        'asset-completeness.index' => 'clipboard2-check',
+        'asset-reference.index' => 'tags',
+        'asset-settings.code.index' => 'hash',
+        'asset-settings.plate-templates.index' => 'card-heading',
+        'bulk-import.index' => 'cloud-arrow-up',
+        'initial-setup.index' => 'rocket-takeoff',
+        'employees.index' => 'people',
+        'sites.index' => 'geo-alt',
+        'departments.index' => 'diagram-2',
+        'locations.index' => 'pin-map',
+        'companies.index' => 'buildings',
+        'company-storage-profiles.index' => 'hdd',
+        'users.index' => 'person-badge',
+        'roles.index' => 'shield-lock',
+        'workflows.index' => 'diagram-3',
+        'reports.index' => 'bar-chart-line',
+        'reports.repairs' => 'wrench-adjustable',
+        'workspace.charts' => 'pie-chart',
+        'workspace.history' => 'clock-history',
+        'workspace.preferences' => 'palette',
+    ];
+
+    $iconFor = static fn (string $icon): string => 'bi bi-'.$icon;
 @endphp
 
 <aside
@@ -20,11 +64,24 @@
     class="app-sidebar"
     aria-label="منوی اصلی"
 >
-    <div class="app-sidebar-header">
 
-        <div class="app-sidebar-title">
-            منوی کاری
-        </div>
+    <div class="app-sidebar-brand">
+
+        <a href="{{ route('dashboard') }}" class="app-sidebar-brand-link">
+
+            <span class="app-sidebar-logo">
+                <img
+                    src="{{ asset($brandLogo ?: 'branding/amvalyar-mark-original.svg') }}"
+                    alt="{{ $brandCompany?->name ?? 'اموال‌یار' }}"
+                >
+            </span>
+
+            <span class="app-sidebar-brand-text">
+                <strong>{{ $brandCompany?->name ?? 'اموال‌یار' }}</strong>
+                <small>مدیریت یکپارچهٔ اموال</small>
+            </span>
+
+        </a>
 
         <button
             type="button"
@@ -32,188 +89,168 @@
             id="sidebarMobileClose"
             aria-label="بستن منو"
         >
-            ×
+            <i class="bi bi-x-lg" aria-hidden="true"></i>
+        </button>
+
+        <button
+            type="button"
+            class="app-sidebar-collapse"
+            id="sidebarCollapseToggle"
+            aria-label="جمع کردن منو"
+            title="جمع کردن منو"
+        >
+            <i class="bi bi-chevron-double-right" aria-hidden="true"></i>
         </button>
 
     </div>
 
 
+    <div class="app-sidebar-search">
+        <i class="bi bi-search" aria-hidden="true"></i>
+        <input
+            id="sidebarSearch"
+            type="search"
+            placeholder="جست‌وجوی منو…"
+            aria-label="جست‌وجوی منو"
+            autocomplete="off"
+        >
+    </div>
+
+
     <nav class="app-sidebar-nav">
-        <label for="sidebarSearch" class="visually-hidden">جست‌وجوی منو</label>
-        <input id="sidebarSearch" class="form-control mb-3" type="search" placeholder="جست‌وجوی منو…">
 
         <a
             href="{{ route('dashboard') }}"
             @class([
-                'app-sidebar-link',
-                'active' => request()->routeIs('dashboard'),
+                'app-nav-item',
+                'is-active' => request()->routeIs('dashboard'),
             ])
+            @if(request()->routeIs('dashboard')) aria-current="page" @endif
         >
-            <span class="app-sidebar-link-icon">⌂</span>
-
-            <span class="app-sidebar-link-text">
-                داشبورد
-            </span>
+            <span class="app-nav-icon"><i class="{{ $iconFor('grid-1x2') }}" aria-hidden="true"></i></span>
+            <span class="app-nav-text">داشبورد</span>
         </a>
 
 
         @if(
-            app(\App\Services\RoleAccessService::class)->scope($currentUser) !== 'self' &&
-            \Illuminate\Support\Facades\Route::has(
-                'operational-alerts.index'
-            )
+            app(\App\Services\RoleAccessService::class)->scope($currentUser) !== 'self'
+            && \Illuminate\Support\Facades\Route::has('operational-alerts.index')
         )
 
             <a
                 href="{{ route('operational-alerts.index') }}"
                 @class([
-                    'app-sidebar-link',
-                    'app-sidebar-operational-alerts',
-                    'active' =>
-                        request()->routeIs(
-                            'operational-alerts.*'
-                        ),
+                    'app-nav-item',
+                    'app-nav-alert' => true,
+                    'is-active' => request()->routeIs('operational-alerts.*'),
                 ])
             >
-                <span class="app-sidebar-link-icon">!</span>
-
-                <span class="app-sidebar-link-text">
-                    هشدارهای عملیاتی
-                </span>
+                <span class="app-nav-icon"><i class="{{ $iconFor('exclamation-triangle') }}" aria-hidden="true"></i></span>
+                <span class="app-nav-text">هشدارهای عملیاتی</span>
 
                 @if($operationalAlertCount > 0)
-                    <span class="app-sidebar-badge">
-                        {{ $operationalAlertCount }}
-                    </span>
+                    <span class="app-nav-badge">{{ $operationalAlertCount }}</span>
                 @endif
             </a>
 
         @endif
 
-        @if(
-            $currentUser->hasPermission(
-                'asset_types.manage'
-            )
-            &&
-            \Illuminate\Support\Facades\Route::has(
-                'asset-settings.code.index'
-            )
-        )
+
+        @if($currentUser->hasPermission('asset_types.manage') && \Illuminate\Support\Facades\Route::has('asset-settings.code.index'))
 
             <a
                 href="{{ route('asset-settings.code.index') }}"
                 @class([
-                    'app-sidebar-link',
-                    'active' =>
-                        request()->routeIs(
-                            'asset-settings.code*'
-                        ),
+                    'app-nav-item',
+                    'is-active' => request()->routeIs('asset-settings.code*'),
                 ])
             >
-                <span class="app-sidebar-link-icon">
-                    #
-                </span>
-
-                <span class="app-sidebar-link-text">
-                    تنظیمات کد اموال
-                </span>
+                <span class="app-nav-icon"><i class="{{ $iconFor('hash') }}" aria-hidden="true"></i></span>
+                <span class="app-nav-text">تنظیمات کد اموال</span>
             </a>
 
         @endif
 
+
         @if($currentUser->isSuperAdmin() && \Illuminate\Support\Facades\Route::has('support-tickets.index'))
-            <a href="{{ route('support-tickets.index') }}" @class(['app-sidebar-link','active' => request()->routeIs('support-tickets.*')])>
-                <span class="app-sidebar-link-icon">✦</span>
-                <span class="app-sidebar-link-text">فروش و پشتیبانی</span>
+
+            <a
+                href="{{ route('support-tickets.index') }}"
+                @class([
+                    'app-nav-item',
+                    'is-active' => request()->routeIs('support-tickets.*'),
+                ])
+            >
+                <span class="app-nav-icon"><i class="{{ $iconFor('life-preserver') }}" aria-hidden="true"></i></span>
+                <span class="app-nav-text">فروش و پشتیبانی</span>
+
                 @php
                     $newSupportTickets = \App\Models\SupportTicket::query()
                         ->where('status', 'new')
                         ->count();
                 @endphp
+
                 @if($newSupportTickets > 0)
-                    <span class="app-sidebar-badge">{{ $newSupportTickets }}</span>
+                    <span class="app-nav-badge">{{ $newSupportTickets }}</span>
                 @endif
             </a>
+
         @endif
+
 
         @foreach($sidebarGroups as $group)
 
             @php
-                $groupHasActiveItem = collect(
-                    $group['items']
-                )->contains(
-                    fn ($item) =>
-                        request()->routeIs(
-                            $item['active']
-                        )
+                $groupHasActiveItem = collect($group['items'])->contains(
+                    fn ($item) => request()->routeIs($item['active'])
                 );
 
-                $groupId =
-                    'sidebar-group-' .
-                    \Illuminate\Support\Str::slug(
-                        $group['key'] ?? $group['label']
-                    );
+                $groupId = 'sidebar-group-'.($group['key'] ?? 'g'.$loop->index);
+                $groupIcon = $groupIcons[$group['label']] ?? 'folder2-open';
             @endphp
 
             <section
-                class="app-sidebar-group {{ $groupHasActiveItem ? 'open' : '' }}"
+                @class([
+                    'app-nav-group',
+                    'is-open' => $groupHasActiveItem,
+                ])
                 data-sidebar-group
             >
 
                 <button
                     type="button"
-                    class="app-sidebar-group-button"
+                    class="app-nav-group-toggle"
                     data-sidebar-toggle
                     aria-expanded="{{ $groupHasActiveItem ? 'true' : 'false' }}"
                     aria-controls="{{ $groupId }}"
+                    title="{{ $group['label'] }}"
                 >
-
-                    <span class="app-sidebar-group-label">
-                        {{ $group['label'] }}
-                    </span>
-
-                    <span class="app-sidebar-chevron">
-                        ‹
-                    </span>
-
+                    <span class="app-nav-icon"><i class="{{ $iconFor($groupIcon) }}" aria-hidden="true"></i></span>
+                    <span class="app-nav-text">{{ $group['label'] }}</span>
+                    <i class="bi bi-chevron-down app-nav-chevron" aria-hidden="true"></i>
                 </button>
 
 
-                <div
-                    id="{{ $groupId }}"
-                    class="app-sidebar-group-items"
-                >
+                <div id="{{ $groupId }}" class="app-nav-items">
 
                     @foreach($group['items'] as $item)
 
                         <a
                             href="{{ route($item['route']) }}"
                             @class([
-                                'app-sidebar-link',
-                                'active' =>
-                                    request()->routeIs(
-                                        $item['active']
-                                    ),
+                                'app-nav-item',
+                                'is-active' => request()->routeIs($item['active']),
                             ])
                         >
-
-                            <span class="app-sidebar-link-text">
-                                {{ $item['label'] }}
+                            <span class="app-nav-icon">
+                                <i class="{{ $iconFor($itemIcons[$item['route']] ?? 'dot') }}" aria-hidden="true"></i>
                             </span>
 
+                            <span class="app-nav-text">{{ $item['label'] }}</span>
 
-                            @if(
-                                isset($item['badge'])
-                                && $item['badge'] !== null
-                                && $item['badge'] > 0
-                            )
-
-                                <span class="app-sidebar-badge">
-                                    {{ $item['badge'] }}
-                                </span>
-
+                            @if(isset($item['badge']) && $item['badge'] !== null && $item['badge'] > 0)
+                                <span class="app-nav-badge">{{ $item['badge'] }}</span>
                             @endif
-
                         </a>
 
                     @endforeach
@@ -225,6 +262,24 @@
         @endforeach
 
     </nav>
+
+
+    <div class="app-sidebar-footer">
+
+        @if(\Illuminate\Support\Facades\Route::has('workspace.preferences'))
+            <a href="{{ route('workspace.preferences') }}">
+                <i class="bi bi-palette" aria-hidden="true"></i>
+                <span>ظاهر شخصی</span>
+            </a>
+        @endif
+
+        <a href="{{ route('dashboard') }}">
+            <i class="bi bi-house-door" aria-hidden="true"></i>
+            <span>خانه</span>
+        </a>
+
+    </div>
+
 </aside>
 
 
