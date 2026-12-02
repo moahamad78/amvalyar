@@ -7,6 +7,7 @@ use App\Models\Asset;
 use App\Models\AssetPhoto;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 final class AssetPhotoService
@@ -77,6 +78,36 @@ final class AssetPhotoService
 
             $nextSortOrder += 10;
         }
+    }
+
+    public function makePrimary(AssetPhoto $photo): void
+    {
+        if ($photo->is_primary) {
+            return;
+        }
+
+        DB::transaction(function () use ($photo): void {
+            AssetPhoto::withoutGlobalScopes()
+                ->where('company_id', $photo->company_id)
+                ->where('asset_id', $photo->asset_id)
+                ->whereKeyNot($photo->getKey())
+                ->update(['is_primary' => false]);
+
+            $photo->is_primary = true;
+            $photo->save();
+        });
+    }
+
+    public function updateCaption(AssetPhoto $photo, ?string $caption): void
+    {
+        $caption = trim((string) $caption);
+
+        if ($photo->caption === ($caption !== '' ? $caption : null)) {
+            return;
+        }
+
+        $photo->caption = $caption !== '' ? $caption : null;
+        $photo->save();
     }
 
     public function delete(AssetPhoto $photo): void

@@ -397,6 +397,8 @@
 
     </form>
 
+    @include('assets.partials.photos', ['asset' => $asset])
+
 </div>
 
 @endsection

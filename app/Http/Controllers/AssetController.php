@@ -39,7 +39,7 @@ final class AssetController extends Controller
         ]);
 
         $assets = Asset::query()
-            ->with(['category', 'assetType', 'custodyEmployee', 'custodyDepartment', 'currentSite'])
+            ->with(['category', 'assetType', 'custodyEmployee', 'custodyDepartment', 'currentSite', 'primaryPhoto'])
             ->when($filters['q'] ?? null, function ($query, string $q): void {
                 $query->where(function ($search) use ($q): void {
                     $term = '%'.$q.'%';

@@ -92,6 +92,10 @@
                             </th>
 
                             <th>
+                                تصویر
+                            </th>
+
+                            <th>
                                 عملیات
                             </th>
 
@@ -186,6 +190,28 @@
 
 
                             <td>
+                                @if($asset->primaryPhoto)
+                                    <a href="{{ route('assets.show', $asset) }}">
+                                        <img
+                                            src="{{ $asset->primaryPhoto->displayUrl() }}"
+                                            alt="تصویر {{ $asset->title }}"
+                                            style="
+                                                width:44px;
+                                                height:44px;
+                                                object-fit:cover;
+                                                border-radius:6px;
+                                            "
+                                        >
+                                    </a>
+                                @else
+                                    <span class="text-muted small">
+                                        -
+                                    </span>
+                                @endif
+                            </td>
+
+
+                            <td>
 
                                 <div class="d-flex gap-2 flex-wrap">
 
@@ -251,7 +277,7 @@
                         <tr>
 
                             <td
-                                colspan="8"
+                                colspan="9"
                                 class="text-center text-muted py-5"
                             >
                                 {{ $filtersActive ? 'هیچ دارایی‌ای با این مشخصات پیدا نشد؛ عبارت جست‌وجو یا فیلترها را تغییر دهید.' : 'هنوز هیچ دارایی ثبت نشده است.' }}

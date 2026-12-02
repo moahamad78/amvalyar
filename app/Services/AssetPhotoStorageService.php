@@ -201,7 +201,15 @@ final class AssetPhotoStorageService
             }
         }
 
-        return Storage::disk('public')->url((string) $photo->path);
+        /*
+         * فایل روی دیسک عمومی و از مسیر public/storage سرو می‌شود؛ آدرس باید با
+         * میزبان درخواست فعلی ساخته شود، نه با APP_URL که در محیط محلی ممکن است
+         * با دامنه‌ای که کاربر باز کرده یکی نباشد و تصویر بارگذاری‌شده ۴۰۴ شود.
+         */
+        $configured = (string) config('filesystems.disks.public.url', '/storage');
+        $prefix = (string) (parse_url($configured, PHP_URL_PATH) ?: '/storage');
+
+        return url(rtrim($prefix, '/').'/'.ltrim((string) $photo->path, '/'));
     }
 
     private function assertProfileOwnedByCompany(

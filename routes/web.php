@@ -13,6 +13,7 @@ use App\Http\Controllers\AssetFinancialController;
 use App\Http\Controllers\AssetManagerCompletionController;
 use App\Http\Controllers\AssetManagerRequestController;
 use App\Http\Controllers\AssetMovementRequestController;
+use App\Http\Controllers\AssetPhotoController;
 use App\Http\Controllers\AssetPlatePrintController;
 use App\Http\Controllers\AssetPlateTemplateController;
 use App\Http\Controllers\AssetReferenceController;
@@ -407,6 +408,36 @@ Route::match(
         'permission:assets.edit',
     ])
     ->name('assets.update');
+
+Route::post('/inventory-assets/{asset}/photos', [
+    AssetPhotoController::class,
+    'store',
+])
+    ->middleware([
+        EnsureActiveLoginSession::class,
+        'permission:assets.edit',
+    ])
+    ->name('assets.photos.store');
+
+Route::patch('/inventory-assets/{asset}/photos/{photo}', [
+    AssetPhotoController::class,
+    'update',
+])
+    ->middleware([
+        EnsureActiveLoginSession::class,
+        'permission:assets.edit',
+    ])
+    ->name('assets.photos.update');
+
+Route::delete('/inventory-assets/{asset}/photos/{photo}', [
+    AssetPhotoController::class,
+    'destroy',
+])
+    ->middleware([
+        EnsureActiveLoginSession::class,
+        'permission:assets.edit',
+    ])
+    ->name('assets.photos.destroy');
 
 Route::delete('/inventory-assets/{asset}', [
     AssetController::class,

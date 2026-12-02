@@ -659,73 +659,32 @@
             </div>
 
 
-            <div class="col-12 mb-4">
+            @unless(isset($asset))
+                <div class="col-12 mb-4">
 
-                <label class="form-label">
-                    تصاویر دارایی
-                </label>
+                    <label class="form-label">
+                        تصاویر دارایی
+                    </label>
 
-                <input
-                    type="file"
-                    name="photos[]"
-                    class="form-control"
-                    accept="image/jpeg,image/png,image/webp"
-                    multiple
-                >
+                    <input
+                        type="file"
+                        name="photos[]"
+                        class="form-control"
+                        accept="image/jpeg,image/png,image/webp"
+                        multiple
+                    >
 
-                <small class="text-muted">
+                    <small class="text-muted">
 
-                    امکان انتخاب چند تصویر وجود دارد.
-                    فرمت‌های JPG، PNG و WEBP.
-                    حداکثر حجم هر تصویر ۵ مگابایت.
+                        امکان انتخاب چند تصویر وجود دارد.
+                        فرمت‌های JPG، PNG و WEBP.
+                        حداکثر حجم هر تصویر ۵ مگابایت.
+                        پس از ثبت، از بخش تصاویر همین پرونده قابل مدیریت است.
 
-                </small>
+                    </small>
 
-
-                @if(
-                    isset($asset)
-                    &&
-                    $asset->photos()->exists()
-                )
-
-                    <div class="row mt-3">
-
-                        @foreach($asset->photos as $photo)
-
-                            <div class="col-md-3 mb-3">
-
-                                <div class="border rounded p-2">
-
-                                    <img
-                                        src="{{ $photo->displayUrl() }}"
-                                        alt="تصویر دارایی"
-                                        style="
-                                            width:100%;
-                                            height:150px;
-                                            object-fit:cover;
-                                            border-radius:6px;
-                                        "
-                                    >
-
-                                    @if($photo->is_primary)
-
-                                        <div class="small mt-2">
-                                            عکس اصلی
-                                        </div>
-
-                                    @endif
-
-                                </div>
-
-                            </div>
-
-                        @endforeach
-
-                    </div>
-
-                @endif
-
-            </div>
+                </div>
+            @endunless
 
             <div class="col-12 mb-3">
 
