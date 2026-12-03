@@ -1,5 +1,7 @@
 @extends('layouts.app')
 
+@section('title', 'ثبت درخواست جابه‌جایی اموال')
+
 @section('content')
 
 @php

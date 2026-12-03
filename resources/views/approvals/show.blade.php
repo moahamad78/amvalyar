@@ -13,6 +13,32 @@ $priorityLabels = [
     'urgent' => 'فوری',
 ];
 
+$movementTypeLabels = [
+    'transfer' => 'انتقال به شخص دیگر',
+    'return' => 'عودت به انبار',
+    'disposal' => 'اسقاط',
+];
+
+$movementStatusLabels = [
+    'draft' => 'پیش‌نویس',
+    'submitted' => 'در گردش تأیید',
+    'approved' => 'تأییدشده',
+    'rejected' => 'ردشده',
+    'completed' => 'تکمیل‌شده',
+    'cancelled' => 'لغوشده',
+];
+
+$repairStatusLabels = [
+    'draft' => 'پیش‌نویس',
+    'submitted' => 'ارسال‌شده',
+    'in_review' => 'در حال بررسی',
+    'approved' => 'تأییدشده',
+    'in_repair' => 'در حال تعمیر',
+    'completed' => 'تکمیل‌شده',
+    'rejected' => 'ردشده',
+    'cancelled' => 'لغوشده',
+];
+
 $actionLabels = [
     'approve' => 'تأیید',
     'reject' => 'رد',
@@ -421,6 +447,206 @@ $actionLabels = [
 
 
                 {{-- ========================================================= --}}
+                {{-- ASSET MOVEMENT REQUEST                                   --}}
+                {{-- ========================================================= --}}
+
+                @if($movementRequest)
+
+                    <div class="card shadow-sm mb-4">
+
+                        <div class="card-header">
+                            <strong>
+                                مشخصات درخواست جابه‌جایی اموال
+                            </strong>
+                        </div>
+
+                        <div class="card-body">
+
+                            <div class="row g-3">
+
+                                <div class="col-md-6">
+                                    <div class="text-muted small">
+                                        مال
+                                    </div>
+                                    <strong>
+                                        {{ $movementRequest->asset?->title ?? '—' }}
+                                    </strong>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <div class="text-muted small">
+                                        پلاک اموال
+                                    </div>
+                                    <strong dir="ltr">
+                                        {{ $movementRequest->asset?->asset_code ?? '—' }}
+                                    </strong>
+                                </div>
+
+                                <div class="col-md-4">
+                                    <div class="text-muted small">
+                                        نوع درخواست
+                                    </div>
+                                    <strong>
+                                        {{ $movementTypeLabels[$movementRequest->movement_type] ?? $movementRequest->movement_type }}
+                                    </strong>
+                                </div>
+
+                                <div class="col-md-4">
+                                    <div class="text-muted small">
+                                        درخواست‌کننده
+                                    </div>
+                                    <strong>
+                                        {{ $movementRequest->requesterEmployee?->display_name ?? $movementRequest->requesterUser?->name ?? '—' }}
+                                    </strong>
+                                </div>
+
+                                <div class="col-md-4">
+                                    <div class="text-muted small">
+                                        وضعیت
+                                    </div>
+                                    <strong>
+                                        {{ $movementStatusLabels[$movementRequest->status] ?? $movementRequest->status }}
+                                    </strong>
+                                </div>
+
+                                @if($movementRequest->movement_type === 'transfer')
+                                    <div class="col-md-6">
+                                        <div class="text-muted small">
+                                            تحویل‌گیرنده جدید
+                                        </div>
+                                        <strong>
+                                            {{ $movementRequest->targetEmployee?->display_name
+                                                ?? $movementRequest->targetUser?->name
+                                                ?? $movementRequest->targetUser?->username
+                                                ?? '—' }}
+                                        </strong>
+                                    </div>
+                                @endif
+
+                                <div class="col-md-6">
+                                    <div class="text-muted small">
+                                        تاریخ ارسال
+                                    </div>
+                                    <strong>
+                                        {{ \App\Support\JalaliDate::dateTime($movementRequest->submitted_at) }}
+                                    </strong>
+                                </div>
+
+                                <div class="col-12">
+                                    <div class="text-muted small">
+                                        علت درخواست
+                                    </div>
+                                    <div>
+                                        {{ $movementRequest->reason ?: '—' }}
+                                    </div>
+                                </div>
+
+                                @if($movementRequest->notes)
+                                    <div class="col-12">
+                                        <div class="text-muted small">
+                                            توضیحات
+                                        </div>
+                                        <div>
+                                            {{ $movementRequest->notes }}
+                                        </div>
+                                    </div>
+                                @endif
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                @endif
+
+
+                {{-- ========================================================= --}}
+                {{-- ASSET REPAIR REQUEST                                     --}}
+                {{-- ========================================================= --}}
+
+                @if($repairRequest)
+
+                    <div class="card shadow-sm mb-4">
+
+                        <div class="card-header">
+                            <strong>
+                                مشخصات درخواست تعمیر
+                            </strong>
+                        </div>
+
+                        <div class="card-body">
+
+                            <div class="row g-3">
+
+                                <div class="col-md-6">
+                                    <div class="text-muted small">
+                                        مال
+                                    </div>
+                                    <strong>
+                                        {{ $repairRequest->asset?->title ?? '—' }}
+                                    </strong>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <div class="text-muted small">
+                                        پلاک اموال
+                                    </div>
+                                    <strong dir="ltr">
+                                        {{ $repairRequest->asset?->asset_code ?? '—' }}
+                                    </strong>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <div class="text-muted small">
+                                        درخواست‌کننده
+                                    </div>
+                                    <strong>
+                                        {{ $repairRequest->requesterEmployee?->display_name ?? $repairRequest->requesterUser?->name ?? '—' }}
+                                    </strong>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <div class="text-muted small">
+                                        وضعیت
+                                    </div>
+                                    <strong>
+                                        {{ $repairStatusLabels[$repairRequest->status] ?? $repairRequest->status }}
+                                    </strong>
+                                </div>
+
+                                <div class="col-12">
+                                    <div class="text-muted small">
+                                        عنوان / شرح خرابی
+                                    </div>
+                                    <strong>
+                                        {{ $repairRequest->title ?: '—' }}
+                                    </strong>
+                                    <div>
+                                        {{ $repairRequest->problem_description ?: '' }}
+                                    </div>
+                                </div>
+
+                                <div class="col-md-6">
+                                    <div class="text-muted small">
+                                        تاریخ ارسال
+                                    </div>
+                                    <strong>
+                                        {{ \App\Support\JalaliDate::dateTime($repairRequest->submitted_at) }}
+                                    </strong>
+                                </div>
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                @endif
+
+
+
+                {{-- ========================================================= --}}
                 {{-- WAREHOUSE ASSET ALLOCATION                               --}}
                 {{-- ========================================================= --}}
 
@@ -706,7 +932,7 @@ $actionLabels = [
                                 </div>
 
                                 <strong>
-                                    {{ $step->activated_at?->format('Y-m-d H:i') ?? '-' }}
+                                    {{ \App\Support\JalaliDate::dateTime($step->activated_at) }}
                                 </strong>
 
                             </div>
@@ -719,7 +945,7 @@ $actionLabels = [
                                 </div>
 
                                 <strong>
-                                    {{ $step->due_at?->format('Y-m-d H:i') ?? 'بدون محدودیت' }}
+                                    {{ \App\Support\JalaliDate::dateTime($step->due_at, 'بدون محدودیت') }}
                                 </strong>
 
                             </div>
@@ -1076,7 +1302,7 @@ $actionLabels = [
                                 </strong>
 
                                 <div class="small text-muted mt-1">
-                                    {{ $action->acted_at?->format('Y-m-d H:i') }}
+                                    {{ \App\Support\JalaliDate::dateTime($action->acted_at) }}
                                 </div>
 
 

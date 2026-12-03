@@ -1,4 +1,7 @@
 @extends('layouts.app')
+
+@section('title', 'جزئیات انبارگردانی')
+
 @section('content')
 @php
 $statusLabels=['draft'=>'پیش‌نویس','active'=>'در حال شمارش','recount'=>'بازشماری','completed'=>'نهایی‌شده','cancelled'=>'لغوشده'];

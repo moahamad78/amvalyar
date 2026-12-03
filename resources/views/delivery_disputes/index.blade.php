@@ -89,7 +89,7 @@
                             </td>
 
                             <td>
-                                {{ $dispute->reported_at?->format('Y-m-d H:i') ?? '-' }}
+                                {{ \App\Support\JalaliDate::dateTime($dispute->reported_at) }}
                             </td>
 
                             <td>

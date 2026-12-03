@@ -6,6 +6,8 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\WorkflowActionRequest;
 use App\Http\Requests\WarehouseAllocationRequest;
+use App\Models\AssetMovementRequest;
+use App\Models\AssetRepairRequest;
 use App\Models\Employee;
 use App\Models\InventoryRequest;
 use App\Models\InventoryRequestAllocation;
@@ -170,6 +172,12 @@ final class MyApprovalController extends Controller
         $inventoryRequest =
             null;
 
+        $movementRequest =
+            null;
+
+        $repairRequest =
+            null;
+
 
         if (
             $step->instance->subject_type
@@ -195,6 +203,76 @@ final class MyApprovalController extends Controller
 
             if (
                 (int) $inventoryRequest->company_id
+                !==
+                (int) $step->instance->company_id
+            ) {
+
+                abort(404);
+            }
+        }
+
+
+        /*
+        |--------------------------------------------------------------------------
+        | Movement / Repair Subject
+        |--------------------------------------------------------------------------
+        |
+        | کارتابل عمومی فقط موضوع درخواست کالا را نشان می‌داد و تأییدکنندهٔ
+        | انتقال، عودت، اسقاط یا تعمیر هیچ اطلاعی از دارایی و علت نداشت.
+        */
+
+        if (
+            $step->instance->subject_type
+            ===
+            AssetMovementRequest::class
+            &&
+            $step->instance->subject_id !== null
+        ) {
+
+            $movementRequest =
+                AssetMovementRequest::withoutGlobalScopes()
+                    ->with([
+                        'asset',
+                        'targetEmployee',
+                        'targetUser',
+                        'requesterEmployee',
+                        'requesterUser',
+                    ])
+                    ->findOrFail(
+                        $step->instance->subject_id
+                    );
+
+            if (
+                (int) $movementRequest->company_id
+                !==
+                (int) $step->instance->company_id
+            ) {
+
+                abort(404);
+            }
+        }
+
+        if (
+            $step->instance->subject_type
+            ===
+            AssetRepairRequest::class
+            &&
+            $step->instance->subject_id !== null
+        ) {
+
+            $repairRequest =
+                AssetRepairRequest::withoutGlobalScopes()
+                    ->with([
+                        'asset',
+                        'requesterEmployee',
+                        'requesterUser',
+                    ])
+                    ->findOrFail(
+                        $step->instance->subject_id
+                    );
+
+            if (
+                (int) $repairRequest->company_id
                 !==
                 (int) $step->instance->company_id
             ) {
@@ -245,7 +323,11 @@ final class MyApprovalController extends Controller
             $warehouseAvailableAssets =
                 $allocationService
                     ->availableAssets(
-                        (int) $inventoryRequest->company_id
+                        (int) $inventoryRequest->company_id,
+                        $inventoryRequest->site_id !== null
+                            ? (int) $inventoryRequest->site_id
+                            : null,
+                        $user
                     )
                     ->with('category')
                     ->get();
@@ -315,6 +397,8 @@ final class MyApprovalController extends Controller
                 'step',
                 'employee',
                 'inventoryRequest',
+                'movementRequest',
+                'repairRequest',
                 'canEditItemDecision',
                 'warehouseAllocationMode',
                 'warehouseAvailableAssets',

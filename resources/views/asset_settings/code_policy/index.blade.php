@@ -1,5 +1,7 @@
 @extends('layouts.app')
 
+@section('title', 'سیاست کد اموال (Legacy)')
+
 @section('content')
 
 <div dir="rtl" style="max-width:1100px;margin:0 auto;padding:24px;">

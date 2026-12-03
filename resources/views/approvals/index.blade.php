@@ -111,7 +111,7 @@
 
                         <td>
 
-                            {{ $step->activated_at?->format('Y-m-d H:i') ?? '-' }}
+                            {{ \App\Support\JalaliDate::dateTime($step->activated_at) }}
 
                         </td>
 
@@ -120,7 +120,7 @@
 
                             @if($step->due_at)
 
-                                {{ $step->due_at->format('Y-m-d H:i') }}
+                                {{ \App\Support\JalaliDate::dateTime($step->due_at) }}
 
                             @else
 

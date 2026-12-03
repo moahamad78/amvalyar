@@ -133,7 +133,7 @@
 
 
                         <td>
-                            {{ $branch->activated_at?->format('Y-m-d H:i') ?? '-' }}
+                            {{ \App\Support\JalaliDate::dateTime($branch->activated_at) }}
                         </td>
 
 

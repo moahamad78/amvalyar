@@ -100,7 +100,7 @@ $statusLabels = [
 
 
                         <td>
-                            {{ $inventoryRequest->created_at?->format('Y-m-d H:i') }}
+                            {{ \App\Support\JalaliDate::dateTime($inventoryRequest->created_at) }}
                         </td>
 
 

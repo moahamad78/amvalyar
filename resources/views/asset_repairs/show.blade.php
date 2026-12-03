@@ -1,5 +1,7 @@
 @extends('layouts.app')
 
+@section('title', 'درخواست تعمیر #' . $repair->id)
+
 @section('content')
 @php
     $statusLabels = ['draft'=>'پیش‌نویس','submitted'=>'ارسال‌شده','in_review'=>'در حال بررسی','approved'=>'تأییدشده','in_repair'=>'در حال تعمیر','completed'=>'تکمیل‌شده','rejected'=>'ردشده','cancelled'=>'لغوشده'];

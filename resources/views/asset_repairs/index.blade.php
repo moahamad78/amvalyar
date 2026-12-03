@@ -1,5 +1,7 @@
 @extends('layouts.app')
 
+@section('title', 'درخواست‌های تعمیر و نگهداری')
+
 @section('content')
 @php
     $statusLabels = [

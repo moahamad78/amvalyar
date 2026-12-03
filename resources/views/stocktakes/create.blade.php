@@ -1,4 +1,7 @@
 @extends('layouts.app')
+
+@section('title', 'انبارگردانی جدید')
+
 @section('content')
 <div class="container-fluid">
 <div class="mb-4"><h1 class="h4 mb-1">انبارگردانی جدید</h1><div class="text-muted">محدوده شمارش را مشخص کنید؛ هنگام شروع، وضعیت مورد انتظار اموال فریز می‌شود.</div></div>

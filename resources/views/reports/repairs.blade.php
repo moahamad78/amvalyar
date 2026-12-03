@@ -1,4 +1,7 @@
 @extends('layouts.app')
+
+@section('title', 'گزارش تعمیر و نگهداری')
+
 @section('content')
 <div class="container-fluid">
     <div class="d-flex justify-content-between mb-4"><div><h1 class="h4">گزارش تعمیر و نگهداری</h1><div class="text-muted">هزینه، عملکرد و تکرار تعمیرات</div></div><a href="{{ route('reports.index') }}" class="btn btn-outline-secondary">گزارش‌های اصلی</a></div>

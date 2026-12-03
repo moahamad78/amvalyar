@@ -1,5 +1,7 @@
 @extends('layouts.app')
 
+@section('title', 'درخواست جابه‌جایی #' . $assetMovementRequest->id)
+
 @section('content')
 
 @php

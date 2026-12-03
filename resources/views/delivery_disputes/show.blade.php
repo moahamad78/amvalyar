@@ -71,7 +71,7 @@
                         زمان ثبت
                     </div>
                     <strong>
-                        {{ $deliveryDispute->reported_at?->format('Y-m-d H:i') ?? '-' }}
+                        {{ \App\Support\JalaliDate::dateTime($deliveryDispute->reported_at) }}
                     </strong>
                 </div>
             </div>

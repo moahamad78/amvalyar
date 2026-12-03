@@ -1,5 +1,7 @@
 @extends('layouts.app')
 
+@section('title', 'درخواست‌های جابه‌جایی اموال')
+
 @section('content')
 
 <div class="container-fluid">

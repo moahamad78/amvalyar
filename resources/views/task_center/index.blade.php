@@ -1,5 +1,7 @@
 @extends('layouts.app')
 
+@section('title', 'کارهای من')
+
 @section('content')
 
 <div class="container-fluid">

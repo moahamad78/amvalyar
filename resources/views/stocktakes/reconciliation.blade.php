@@ -1,4 +1,7 @@
 @extends('layouts.app')
+
+@section('title', 'رسیدگی مغایرت‌های انبارگردانی')
+
 @section('content')
 @php
 $resultLabels=[
@@ -98,7 +101,7 @@ $fmt=function($type,$user,$employee,$department,$site,$location){
             @else
             <div class="alert alert-light border mt-3 mb-0">
                 <strong>رسیدگی‌شده:</strong> {{ $item->reconciler?->name ?? '—' }}
-                · {{ $item->reconciled_at?->format('Y-m-d H:i') ?? '—' }}
+                · {{ \App\Support\JalaliDate::dateTime($item->reconciled_at, '—') }}
                 @if($item->reconciliation_note)<div class="mt-1">{{ $item->reconciliation_note }}</div>@endif
             </div>
             @endif
