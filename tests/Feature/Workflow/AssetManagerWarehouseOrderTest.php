@@ -7,6 +7,7 @@ namespace Tests\Feature\Workflow;
 use App\Http\Middleware\EnsureAssetManagerReadyForApproval;
 use App\Models\Asset;
 use App\Models\AssetCategory;
+use App\Models\AssetMovementRequest;
 use App\Models\AssetType;
 use App\Models\Company;
 use App\Models\InventoryRequest;
@@ -98,6 +99,94 @@ final class AssetManagerWarehouseOrderTest extends TestCase
 
             self::assertStringContainsString('هیچ دارایی تأییدشده‌ای', $messages);
         }
+    }
+
+    /**
+     * The asset-manager step also exists in the movement, disposal and repair
+     * workflows. Those requests have no warehouse allocations, so the
+     * inventory-only gate must let them through instead of failing.
+     */
+    public function test_asset_manager_gate_does_not_block_movement_workflows(): void
+    {
+        $suffix = Str::upper(Str::random(10));
+
+        $company = Company::create([
+            'name' => 'شرکت تست گردش عودت',
+            'code' => 'AUDIT-RETURN-'.$suffix,
+            'status' => 'active',
+        ]);
+
+        $workflow = Workflow::create([
+            'company_id' => $company->id,
+            'name' => 'استرداد اموال تست',
+            'code' => 'AUDIT-RETURN-WF-'.$suffix,
+            'process_type' => 'asset_return',
+            'is_active' => true,
+            'is_default' => true,
+        ]);
+
+        $assetManagerDefinition = WorkflowStep::create([
+            'workflow_id' => $workflow->id,
+            'name' => 'کنترل کاردکس اموال',
+            'code' => 'ASSET-MANAGER',
+            'step_type' => 'approval',
+            'approver_type' => 'employee',
+            'sort_order' => 30,
+            'is_required' => true,
+            'is_active' => true,
+            'rejection_action' => 'return_previous',
+            'due_hours' => 24,
+        ]);
+
+        /*
+         * The gate returns before it resolves a non-inventory subject, so the
+         * instance only needs to declare the movement process type. No movement
+         * request row is created here on purpose.
+         */
+        $instanceId = DB::table('workflow_instances')->insertGetId([
+            'company_id' => $company->id,
+            'workflow_id' => $workflow->id,
+            'workflow_name' => $workflow->name,
+            'workflow_code' => $workflow->code,
+            'process_type' => 'asset_return',
+            'workflow_version' => 1,
+            'subject_type' => AssetMovementRequest::class,
+            'subject_id' => 1,
+            'status' => 'pending',
+            'started_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $stepId = DB::table('workflow_instance_steps')->insertGetId([
+            'workflow_instance_id' => $instanceId,
+            'workflow_step_id' => $assetManagerDefinition->id,
+            'name' => $assetManagerDefinition->name,
+            'code' => 'ASSET-MANAGER',
+            'step_type' => 'approval',
+            'approver_type' => 'employee',
+            'sort_order' => 30,
+            'is_required' => true,
+            'rejection_action' => 'return_previous',
+            'due_hours' => 24,
+            'status' => 'pending',
+            'activated_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        DB::table('workflow_instances')
+            ->where('id', $instanceId)
+            ->update(['current_step_id' => $stepId]);
+
+        $middleware = app(EnsureAssetManagerReadyForApproval::class);
+
+        $response = $middleware->handle(
+            $this->approvalRequest(WorkflowInstanceStep::query()->findOrFail($stepId)),
+            fn () => response('gate-open')
+        );
+
+        self::assertSame('gate-open', $response->getContent());
     }
 
     /**
