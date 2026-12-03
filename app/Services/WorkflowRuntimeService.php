@@ -18,7 +18,8 @@ final class WorkflowRuntimeService
     public function __construct(
         private readonly WorkflowApproverResolver $approverResolver,
         private readonly AssetMovementFinalizer $assetMovementFinalizer,
-        private readonly AssetRepairWorkflowFinalizer $assetRepairWorkflowFinalizer
+        private readonly AssetRepairWorkflowFinalizer $assetRepairWorkflowFinalizer,
+        private readonly InventoryRequestWorkflowFinalizer $inventoryRequestWorkflowFinalizer
     ) {
     }
 
@@ -815,6 +816,16 @@ final class WorkflowRuntimeService
         ]);
 
         $this->assetRepairWorkflowFinalizer
+            ->finalizeRejected(
+                $instance
+            );
+
+        $this->assetMovementFinalizer
+            ->finalizeRejected(
+                $instance
+            );
+
+        $this->inventoryRequestWorkflowFinalizer
             ->finalizeRejected(
                 $instance
             );

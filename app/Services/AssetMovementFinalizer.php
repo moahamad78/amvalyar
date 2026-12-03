@@ -538,6 +538,101 @@ final class AssetMovementFinalizer
         );
     }
 
+    /**
+     * Closing the workflow as rejected must also close the movement request.
+     * Otherwise the request keeps blocking the asset as an open operation.
+     */
+    public function finalizeRejected(
+        WorkflowInstance $instance
+    ): void {
+
+        if (
+            $instance->subject_type
+            !==
+            AssetMovementRequest::class
+        ) {
+            return;
+        }
+
+        if (
+            $instance->subject_id
+            ===
+            null
+        ) {
+
+            throw ValidationException::withMessages([
+                'movement_request' => 'شناسه درخواست عملیات دارایی در گردش کاری موجود نیست.',
+            ]);
+        }
+
+        DB::transaction(
+            function () use ($instance): void {
+
+                $movementRequest =
+                    AssetMovementRequest::withoutGlobalScopes()
+                        ->whereKey($instance->subject_id)
+                        ->lockForUpdate()
+                        ->firstOrFail();
+
+                if (
+                    (int) $movementRequest->company_id
+                    !==
+                    (int) $instance->company_id
+                ) {
+
+                    throw ValidationException::withMessages([
+                        'movement_request' => 'شرکت درخواست عملیات با گردش کاری مطابقت ندارد.',
+                    ]);
+                }
+
+                if (
+                    $movementRequest->workflow_instance_id
+                    ===
+                    null
+                    ||
+                    (int) $movementRequest->workflow_instance_id
+                    !==
+                    (int) $instance->id
+                ) {
+
+                    throw ValidationException::withMessages([
+                        'movement_request' => 'گردش کاری متصل به درخواست عملیات معتبر نیست.',
+                    ]);
+                }
+
+                if (
+                    $movementRequest->status
+                    ===
+                    AssetMovementRequest::STATUS_REJECTED
+                ) {
+                    return;
+                }
+
+                if (
+                    ! in_array(
+                        $movementRequest->status,
+                        [
+                            AssetMovementRequest::STATUS_SUBMITTED,
+                            AssetMovementRequest::STATUS_APPROVED,
+                        ],
+                        true
+                    )
+                ) {
+
+                    throw ValidationException::withMessages([
+                        'movement_request' => 'درخواست عملیات در وضعیت قابل ردشدن نیست.',
+                    ]);
+                }
+
+                $movementRequest->update([
+                    'status' =>
+                        AssetMovementRequest::STATUS_REJECTED,
+                ]);
+            }
+        );
+    }
+
+
     private function currentHolderId(
         Asset $asset
     ): ?int {
