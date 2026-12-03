@@ -69,6 +69,23 @@ final class KimiaPolyesterDemoProvisioningTest extends TestCase
         $this->assertNotNull($repairWorkflow);
         $this->assertSame(3, DB::table('workflow_steps')->where('workflow_id', $repairWorkflow->id)->count());
         $this->assertSame(8, DB::table('asset_category_approval_routes')->where('company_id', $company->id)->count());
+        $inventoryWorkflow = DB::table('workflows')
+            ->where('company_id', $company->id)
+            ->where('process_type', 'inventory_request')
+            ->orderBy('id')
+            ->first();
+        $this->assertNotNull($inventoryWorkflow);
+        $warehouseOrder = DB::table('workflow_steps')
+            ->where('workflow_id', $inventoryWorkflow->id)
+            ->where('code', 'WAREHOUSE')
+            ->value('sort_order');
+        $assetManagerOrder = DB::table('workflow_steps')
+            ->where('workflow_id', $inventoryWorkflow->id)
+            ->where('code', 'ASSET-MANAGER')
+            ->value('sort_order');
+        $this->assertNotNull($warehouseOrder);
+        $this->assertNotNull($assetManagerOrder);
+        $this->assertLessThan((int) $assetManagerOrder, (int) $warehouseOrder);
     }
 
     public function test_restarting_preserves_demo_edits_and_does_not_require_password_again(): void

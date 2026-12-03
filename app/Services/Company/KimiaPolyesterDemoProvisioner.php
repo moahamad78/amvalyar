@@ -515,8 +515,8 @@ final class KimiaPolyesterDemoProvisioner
         $definitions = [
             'KIMIA-INVENTORY-01' => ['درخواست و تحویل کالا', 'inventory_request', [
                 ['DIRECT-MANAGER', 'تأیید مدیر مستقیم', 'direct_manager', null],
-                ['ASSET-MANAGER', 'کنترل سرجمع‌دار اموال', 'employee', $assetManager->id],
                 ['WAREHOUSE', 'تحویل فیزیکی انبار', 'employee', $warehouse->id],
+                ['ASSET-MANAGER', 'کنترل سرجمع‌دار اموال', 'employee', $assetManager->id],
                 ['FINAL-WAREHOUSE-DELIVERY', 'تحویل نهایی انبار و ثبت رسید', 'employee', $warehouse->id],
                 ['REQUESTER-RECEIPT', 'تأیید دریافت متقاضی', 'requester', null],
             ]],
