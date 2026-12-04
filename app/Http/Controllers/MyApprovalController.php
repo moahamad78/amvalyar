@@ -17,6 +17,7 @@ use App\Models\WorkflowInstanceStep;
 use App\Services\InventoryAssetAllocationService;
 use App\Services\WorkflowRuntimeService;
 use App\Services\WarehouseSpecialistGateService;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -169,118 +170,53 @@ final class MyApprovalController extends Controller
         |--------------------------------------------------------------------------
         */
 
-        $inventoryRequest =
-            null;
-
-        $movementRequest =
-            null;
-
-        $repairRequest =
-            null;
-
-
-        if (
-            $step->instance->subject_type
-            ===
-            InventoryRequest::class
-            &&
-            $step->instance->subject_id !== null
-        ) {
-
-            $inventoryRequest =
-                InventoryRequest::withoutGlobalScopes()
-                    ->with([
-                        'items',
-                        'site',
-                        'department',
-                        'requesterEmployee',
-                        'requesterUser',
-                    ])
-                    ->findOrFail(
-                        $step->instance->subject_id
-                    );
-
-
-            if (
-                (int) $inventoryRequest->company_id
-                !==
-                (int) $step->instance->company_id
-            ) {
-
-                abort(404);
-            }
-        }
-
-
         /*
         |--------------------------------------------------------------------------
-        | Movement / Repair Subject
+        | Subject
         |--------------------------------------------------------------------------
         |
         | کارتابل عمومی فقط موضوع درخواست کالا را نشان می‌داد و تأییدکنندهٔ
         | انتقال، عودت، اسقاط یا تعمیر هیچ اطلاعی از دارایی و علت نداشت.
         */
 
-        if (
-            $step->instance->subject_type
-            ===
-            AssetMovementRequest::class
-            &&
-            $step->instance->subject_id !== null
-        ) {
+        $inventoryRequest =
+            $this->findSubject(
+                $step->instance,
+                InventoryRequest::class,
+                [
+                    'items',
+                    'site',
+                    'department',
+                    'requesterEmployee',
+                    'requesterUser',
+                ]
+            );
 
-            $movementRequest =
-                AssetMovementRequest::withoutGlobalScopes()
-                    ->with([
-                        'asset',
-                        'targetEmployee',
-                        'targetUser',
-                        'requesterEmployee',
-                        'requesterUser',
-                    ])
-                    ->findOrFail(
-                        $step->instance->subject_id
-                    );
 
-            if (
-                (int) $movementRequest->company_id
-                !==
-                (int) $step->instance->company_id
-            ) {
+        $movementRequest =
+            $this->findSubject(
+                $step->instance,
+                AssetMovementRequest::class,
+                [
+                    'asset',
+                    'targetEmployee',
+                    'targetUser',
+                    'requesterEmployee',
+                    'requesterUser',
+                ]
+            );
 
-                abort(404);
-            }
-        }
 
-        if (
-            $step->instance->subject_type
-            ===
-            AssetRepairRequest::class
-            &&
-            $step->instance->subject_id !== null
-        ) {
-
-            $repairRequest =
-                AssetRepairRequest::withoutGlobalScopes()
-                    ->with([
-                        'asset',
-                        'requesterEmployee',
-                        'requesterUser',
-                    ])
-                    ->findOrFail(
-                        $step->instance->subject_id
-                    );
-
-            if (
-                (int) $repairRequest->company_id
-                !==
-                (int) $step->instance->company_id
-            ) {
-
-                abort(404);
-            }
-        }
-
+        $repairRequest =
+            $this->findSubject(
+                $step->instance,
+                AssetRepairRequest::class,
+                [
+                    'asset',
+                    'requesterEmployee',
+                    'requesterUser',
+                ]
+            );
 
         $canEditItemDecision =
             $inventoryRequest !== null
@@ -1089,6 +1025,47 @@ final class MyApprovalController extends Controller
                 );
             }
         );
+    }
+
+    /**
+     * بارگذاری موضوع گردش کار با بررسی مرز شرکت.
+     *
+     * هر سه موضوع (درخواست کالا، جابه‌جایی، تعمیر) از یک مسیر واحد خوانده
+     * می‌شوند تا بررسی شرکت و پاسخ ۴۰۴ تنها یک‌جا پیاده‌سازی شود.
+     */
+    private function findSubject(
+        WorkflowInstance $instance,
+        string $modelClass,
+        array $relations
+    ): ?Model {
+
+        if (
+            $instance->subject_type !== $modelClass
+            ||
+            $instance->subject_id === null
+        ) {
+            return null;
+        }
+
+
+        $subject =
+            $modelClass::withoutGlobalScopes()
+                ->with($relations)
+                ->findOrFail(
+                    $instance->subject_id
+                );
+
+
+        if (
+            (int) $subject->company_id
+            !==
+            (int) $instance->company_id
+        ) {
+            abort(404);
+        }
+
+
+        return $subject;
     }
 
     private function resolveEmployee(

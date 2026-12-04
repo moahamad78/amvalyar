@@ -23,33 +23,35 @@ final class InventoryRequestWorkflowFinalizer
             return;
         }
 
+        /*
+        |--------------------------------------------------------------------------
+        | Only a final rejection
+        |--------------------------------------------------------------------------
+        |
+        | این سرویس فقط از داخل finishRejected فراخوانی می‌شود؛ همان‌جا نمونه
+        | قفل و به وضعیت «ردشده» رسیده است. بازخوانی دوبارهٔ نمونه فقط یک
+        | کوئری اضافه بود و در صورت نمونهٔ کهنه، کل رد گردش را برمی‌گرداند.
+        */
+
+        if ($instance->status !== 'rejected' || $instance->current_step_id !== null) {
+            throw ValidationException::withMessages([
+                'workflow' => 'گردش کار درخواست کالا در وضعیت ردشدهٔ نهایی نیست.',
+            ]);
+        }
+
+        if ($instance->subject_id === null) {
+            throw ValidationException::withMessages([
+                'request' => 'شناسه درخواست کالای مرتبط با گردش کار موجود نیست.',
+            ]);
+        }
+
         DB::transaction(function () use ($instance): void {
-            $lockedInstance = WorkflowInstance::withoutGlobalScopes()
-                ->whereKey($instance->id)
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            if (
-                $lockedInstance->status !== 'rejected'
-                || $lockedInstance->current_step_id !== null
-            ) {
-                throw ValidationException::withMessages([
-                    'workflow' => 'گردش کار درخواست کالا در وضعیت ردشدهٔ نهایی نیست.',
-                ]);
-            }
-
-            if ($lockedInstance->subject_id === null) {
-                throw ValidationException::withMessages([
-                    'request' => 'شناسه درخواست کالای مرتبط با گردش کار موجود نیست.',
-                ]);
-            }
-
             $inventoryRequest = InventoryRequest::withoutGlobalScopes()
-                ->whereKey($lockedInstance->subject_id)
+                ->whereKey($instance->subject_id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if ((int) $inventoryRequest->company_id !== (int) $lockedInstance->company_id) {
+            if ((int) $inventoryRequest->company_id !== (int) $instance->company_id) {
                 throw ValidationException::withMessages([
                     'request' => 'شرکت درخواست کالا با گردش کار مطابقت ندارد.',
                 ]);
@@ -57,7 +59,7 @@ final class InventoryRequestWorkflowFinalizer
 
             if (
                 $inventoryRequest->workflow_instance_id === null
-                || (int) $inventoryRequest->workflow_instance_id !== (int) $lockedInstance->id
+                || (int) $inventoryRequest->workflow_instance_id !== (int) $instance->id
             ) {
                 throw ValidationException::withMessages([
                     'request' => 'گردش کار متصل به درخواست کالا معتبر نیست.',
