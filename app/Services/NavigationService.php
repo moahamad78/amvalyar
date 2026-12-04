@@ -158,6 +158,10 @@ $this->push(
                     'warehouse_manager'
                 )
                 ||
+                $user->hasRole(
+                    'warehouse_supervisor'
+                )
+                ||
                 $counts['final_delivery']
                 >
                 0

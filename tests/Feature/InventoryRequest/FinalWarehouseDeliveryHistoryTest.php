@@ -76,6 +76,18 @@ final class FinalWarehouseDeliveryHistoryTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_the_workspace_stays_in_the_menu_for_a_warehouse_actor_with_nothing_pending(): void
+    {
+        [$warehouse] = $this->actor('kimia.warehouse.supervisor');
+
+        $this->loginAs($warehouse);
+
+        $this->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee(route('final-warehouse-deliveries.index'), false)
+            ->assertSee('تحویل نهایی انبار');
+    }
+
     /**
      * @return array{0: WorkflowInstanceStep, 1: InventoryRequest, 2: Asset}
      */
