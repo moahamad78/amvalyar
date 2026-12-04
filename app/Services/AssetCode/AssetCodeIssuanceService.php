@@ -140,23 +140,57 @@ final class AssetCodeIssuanceService
                 $typeCode
             );
 
-            $next =
-                $this->sequenceAllocator->next(
-                    companyId:
-                        $companyId,
+                        /*
+            |--------------------------------------------------------------------------
+            | Skip codes that already exist outside the sequence
+            |--------------------------------------------------------------------------
+            |
+            | دارایی‌هایی که با کد دستی یا از فایل وارد شده‌اند، شمارندهٔ توالی را
+            | جلو نمی‌برند. در این حالت اولین کدِ ساخته‌شده با کد موجود تکراری
+            | می‌شد و صدور کد با خطای UNIQUE متوقف می‌شد. تا رسیدن به اولین کد
+            | آزاد جلو می‌رویم تا توالی با دادهٔ واقعی هم‌گام شود.
+            */
 
-                    sequenceKey:
-                        $sequenceKey,
-                );
+            $finalCode = null;
 
-            $finalCode =
-                $this->formulaService->buildCode(
-                    $settings,
-                    $siteCode,
-                    $categoryCode,
-                    $typeCode,
-                    $next,
-                );
+            $maxAttempts = 1000;
+
+            for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
+                $next =
+                    $this->sequenceAllocator->next(
+                        companyId:
+                            $companyId,
+
+                        sequenceKey:
+                            $sequenceKey,
+                    );
+
+                $candidate =
+                    $this->formulaService->buildCode(
+                        $settings,
+                        $siteCode,
+                        $categoryCode,
+                        $typeCode,
+                        $next,
+                    );
+
+                $taken =
+                    Asset::withoutGlobalScopes()
+                        ->where('company_id', $companyId)
+                        ->where('asset_code', $candidate)
+                        ->exists();
+
+                if (! $taken) {
+                    $finalCode = $candidate;
+                    break;
+                }
+            }
+
+            if ($finalCode === null) {
+                throw ValidationException::withMessages([
+                    'asset_code' => 'برای این خانوادهٔ کد اموال، شمارهٔ آزاد در بازهٔ بررسی پیدا نشد. توالی کد اموال را بررسی کنید.',
+                ]);
+            }
 
             $lockedAsset->coding_site_id = $site->id;
             $lockedAsset->coding_site_code_snapshot = $siteCode;

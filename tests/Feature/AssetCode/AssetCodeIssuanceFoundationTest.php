@@ -455,4 +455,76 @@ final class AssetCodeIssuanceFoundationTest extends TestCase
             $asset->asset_code
         );
     }
+
+    public function test_issuance_skips_codes_that_already_exist_outside_the_sequence(): void
+    {
+        $site =
+            Site::withoutGlobalScopes()
+                ->create([
+                    'company_id' => 2,
+                    'name' => 'Manual Code Site',
+                    'code' => '02',
+                    'type' => 'factory',
+                    'is_active' => true,
+                ]);
+
+        AssetCategoryCodingMapping::withoutGlobalScopes()
+            ->updateOrCreate(
+                [
+                    'company_id' => 2,
+                    'asset_category_id' => 1,
+                ],
+                [
+                    'coding_code' => '06',
+                    'is_active' => true,
+                ]
+            );
+
+        $type =
+            AssetType::withoutGlobalScopes()
+                ->where('company_id', 2)
+                ->where('asset_category_id', 1)
+                ->where('code', 'LAPTOP')
+                ->firstOrFail();
+
+        $type->coding_code = '012';
+        $type->save();
+
+        /*
+         * این دارایی کد خود را بیرون از توالی گرفته است (واردکردن دستی یا
+         * فایل)؛ توالی هنوز شمارنده‌ای برای این خانواده ندارد.
+         */
+        Asset::withoutGlobalScopes()->create([
+            'company_id' => 2,
+            'asset_category_id' => 1,
+            'asset_type_id' => $type->id,
+            'asset_code' => '02-06-012-0001',
+            'title' => 'Manual Coded Asset',
+            'purchase_price' => 0,
+            'status' => 'warehouse',
+            'is_active' => true,
+        ]);
+
+        $asset =
+            Asset::withoutGlobalScopes()
+                ->create([
+                    'company_id' => 2,
+                    'asset_category_id' => 1,
+                    'asset_type_id' => $type->id,
+                    'asset_code' => null,
+                    'title' => 'Sequence Collision Test',
+                    'purchase_price' => 0,
+                    'status' => 'warehouse',
+                    'is_active' => true,
+                ]);
+
+        $issued =
+            app(AssetCodeIssuanceService::class)
+                ->issue($asset, $site->id);
+
+        self::assertSame(
+            '02-06-012-0002',
+            $issued->asset_code
+        );
+    }
 }
