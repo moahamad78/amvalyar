@@ -137,19 +137,13 @@ final class WorkflowRoleAccessAlignmentTest extends TestCase
             'A manager who filed an inventory request must be able to follow it.'
         );
 
-        $ownRequest = InventoryRequest::withoutGlobalScopes()->create([
-            'company_id' => $requester->company_id,
-            'request_number' => 'AUDIT-OWN-REQUEST',
-            'requester_user_id' => $requester->id,
-            'status' => 'fulfilled',
-        ]);
+        $ownRequest = $this->inventoryRequestFor($requester, 'AUDIT-OWN-REQUEST', 'fulfilled');
 
-        $foreignRequest = InventoryRequest::withoutGlobalScopes()->create([
-            'company_id' => $requester->company_id,
-            'request_number' => 'AUDIT-FOREIGN-REQUEST',
-            'requester_user_id' => $this->userFor('employee')->id,
-            'status' => 'fulfilled',
-        ]);
+        $foreignRequest = $this->inventoryRequestFor(
+            $this->userFor('employee'),
+            'AUDIT-FOREIGN-REQUEST',
+            'fulfilled'
+        );
 
         $this->loginAs($requester);
 
@@ -161,12 +155,7 @@ final class WorkflowRoleAccessAlignmentTest extends TestCase
 
     private function disputeFor(User $requester, string $requestNumber): DeliveryDispute
     {
-        $inventoryRequest = InventoryRequest::withoutGlobalScopes()->create([
-            'company_id' => $requester->company_id,
-            'request_number' => $requestNumber,
-            'requester_user_id' => $requester->id,
-            'status' => 'awaiting_receipt',
-        ]);
+        $inventoryRequest = $this->inventoryRequestFor($requester, $requestNumber, 'awaiting_receipt');
 
         $dispute = new DeliveryDispute();
         $dispute->forceFill([
@@ -181,6 +170,19 @@ final class WorkflowRoleAccessAlignmentTest extends TestCase
         $dispute->setRelation('inventoryRequest', $inventoryRequest);
 
         return $dispute;
+    }
+
+    private function inventoryRequestFor(
+        User $requester,
+        string $requestNumber,
+        string $status
+    ): InventoryRequest {
+        return InventoryRequest::withoutGlobalScopes()->create([
+            'company_id' => $requester->company_id,
+            'request_number' => $requestNumber,
+            'requester_user_id' => $requester->id,
+            'status' => $status,
+        ]);
     }
 
     private function userFor(string $roleName): User
