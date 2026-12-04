@@ -190,6 +190,30 @@ final class AssetManagerWarehouseOrderTest extends TestCase
     }
 
     /**
+     * The WAREHOUSE node also exists in the movement/return workflows, where
+     * there is no allocation to choose. It used to render the inventory
+     * allocation form and its «finalize» button for those steps, so the
+     * warehouse had no way to approve or reject a returned asset.
+     */
+    public function test_warehouse_step_shows_generic_decision_buttons_for_movement_requests(): void
+    {
+        $blade = (string) file_get_contents(
+            resource_path('views/approvals/show.blade.php')
+        );
+
+        self::assertStringContainsString(
+            '@if($warehouseAllocationMode)',
+            $blade,
+            'رابط تخصیص انبار باید فقط برای درخواست کالا با تخصیص واقعی نمایش داده شود.'
+        );
+
+        self::assertStringNotContainsString(
+            "@if(\$step->code === 'WAREHOUSE')",
+            $blade,
+            'مرحلهٔ انبار در درخواست جابه‌جایی یا استرداد نباید رابط تخصیص کالا را نشان دهد.'
+        );
+    }
+    /**
      * @return array{0: Asset, 1: InventoryRequest, 2: InventoryRequestAllocation, 3: WorkflowInstanceStep}
      */
     private function inventoryFixture(): array

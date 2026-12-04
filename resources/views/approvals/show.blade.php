@@ -986,7 +986,7 @@ $actionLabels = [
                         </div>
 
 
-                        @if($step->code === 'WAREHOUSE')
+                        @if($warehouseAllocationMode)
 
                             <div class="alert alert-info">
 
