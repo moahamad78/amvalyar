@@ -12,9 +12,9 @@ use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
- * Every demo role must keep every cartable its route permissions allow, even
- * while its queue is empty. A menu entry that silently disappears is a hidden
- * workspace; an entry with no route access is a dead link.
+ * The sidebar is the tenant's map of the system: every link it shows must open
+ * for that role, and no cartable the role's routes allow may be hidden. The
+ * matrix runs against every demo role, not only the queue-driven workspaces.
  */
 final class WorkspaceMenuMatrixTest extends TestCase
 {
@@ -68,12 +68,7 @@ final class WorkspaceMenuMatrixTest extends TestCase
         $navigation = app(NavigationService::class);
 
         foreach ($this->expected() as $roleName => $expected) {
-            $user = User::withoutGlobalScopes()
-                ->where('username', 'kimia.'.str_replace('_', '.', $roleName))
-                ->firstOrFail();
-
-            $visible = collect($navigation->forUser($user))
-                ->flatMap(fn (array $group): array => array_column($group['items'] ?? [], 'route'))
+            $visible = $this->menuRoutes($navigation->forUser($this->user($roleName)))
                 ->intersect(self::CARTABLES)
                 ->values()
                 ->all();
@@ -82,16 +77,58 @@ final class WorkspaceMenuMatrixTest extends TestCase
             sort($expected);
 
             self::assertSame($expected, $visible, $roleName.': cartable menu mismatch.');
+        }
+    }
+
+    public function test_every_menu_link_of_every_demo_role_really_opens(): void
+    {
+        $navigation = app(NavigationService::class);
+
+        $broken = [];
+
+        foreach (array_keys($this->expected()) as $roleName) {
+            $user = $this->user($roleName);
+
+            $routes = $this->menuRoutes($navigation->forUser($user));
 
             $this->loginAs($user);
 
             $dashboard = $this->get(route('dashboard'))->assertOk();
 
-            foreach ($expected as $routeName) {
-                $dashboard->assertSee(route($routeName), false);
-                $this->get(route($routeName))->assertOk();
+            foreach ($routes as $routeName) {
+                if (! str_contains((string) $dashboard->getContent(), route($routeName))) {
+                    $broken[] = $roleName.' menu link missing from the sidebar: '.$routeName;
+                }
+
+                $status = $this->get(route($routeName))->status();
+
+                if ($status !== 200) {
+                    $broken[] = $roleName.' cannot open its own menu link '.$routeName.' ('.$status.')';
+                }
             }
         }
+
+        self::assertSame([], $broken, "Menu links that do not open:\n".implode("\n", $broken));
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $groups
+     * @return \Illuminate\Support\Collection<int, string>
+     */
+    private function menuRoutes(array $groups): \Illuminate\Support\Collection
+    {
+        return collect($groups)
+            ->flatMap(fn (array $group): array => array_column($group['items'] ?? [], 'route'))
+            ->filter()
+            ->unique()
+            ->values();
+    }
+
+    private function user(string $roleName): User
+    {
+        return User::withoutGlobalScopes()
+            ->where('username', 'kimia.'.str_replace('_', '.', $roleName))
+            ->firstOrFail();
     }
 
     private function loginAs(User $user): void
