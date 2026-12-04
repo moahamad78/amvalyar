@@ -101,17 +101,17 @@ $this->push(
 
         $workspaces = [];
 
-        $isWarehouseActor =
-            app(
-                WarehouseSiteAccessService::class
-            )->isSiteScoped(
-                $user
-            );
-
         $roleAccess =
             app(
                 RoleAccessService::class
             );
+
+        $isWarehouseActor =
+            $roleAccess->scope(
+                $user
+            )
+            ===
+            'warehouse';
 
         if (
             $user->hasPermission(
