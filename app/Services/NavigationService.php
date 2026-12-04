@@ -101,6 +101,13 @@ $this->push(
 
         $workspaces = [];
 
+        $isWarehouseActor =
+            app(
+                WarehouseSiteAccessService::class
+            )->isSiteScoped(
+                $user
+            );
+
         if (
             $user->hasPermission(
                 'approvals.view'
@@ -124,7 +131,8 @@ $this->push(
                 0
                 ||
                 $this->isSpecialistApprover(
-                    $user
+                    $user,
+                    $employee
                 )
             ) {
 
@@ -141,13 +149,7 @@ $this->push(
 
 
             if (
-                $user->hasRole(
-                    'warehouse_manager'
-                )
-                ||
-                $user->hasRole(
-                    'warehouse_supervisor'
-                )
+                $isWarehouseActor
                 ||
                 $counts['warehouse_recovery']
                 >
@@ -167,13 +169,7 @@ $this->push(
 
 
             if (
-                $user->hasRole(
-                    'warehouse_manager'
-                )
-                ||
-                $user->hasRole(
-                    'warehouse_supervisor'
-                )
+                $isWarehouseActor
                 ||
                 $counts['final_delivery']
                 >
@@ -196,20 +192,6 @@ $this->push(
         if (
             $user->hasPermission(
                 'asset_completeness.view'
-            )
-            &&
-            (
-                $user->hasRole(
-                    'asset_manager'
-                )
-                ||
-                $user->hasRole(
-                    'chief_asset_keeper'
-                )
-                ||
-                $counts['asset_manager']
-                >
-                0
             )
         ) {
 
@@ -484,14 +466,30 @@ $this->push(
 
 
     /**
-     * A specialist approver keeps the queue in the menu even when it is empty;
-     * the configured approval routes decide who is one.
+     * A specialist approver keeps the queue in the menu even when it is empty.
+     * The configured approval routes decide who is one, and they may name a
+     * user, a role or an employee.
      */
     private function isSpecialistApprover(
-        User $user
+        User $user,
+        ?Employee $employee
     ): bool {
         if ($user->isSuperAdmin()) {
             return true;
+        }
+
+        if ($user->company_id === null) {
+            return false;
+        }
+
+        $references = [['user', $user->id]];
+
+        if ($user->role_id !== null) {
+            $references[] = ['role', $user->role_id];
+        }
+
+        if ($employee !== null) {
+            $references[] = ['employee', $employee->id];
         }
 
         return AssetCategoryApprovalRoute::withoutGlobalScopes()
@@ -499,19 +497,12 @@ $this->push(
             ->where('process_type', 'inventory_request')
             ->where('is_active', true)
             ->where(
-                function ($query) use ($user): void {
-                    $query->where(
-                        function ($query) use ($user): void {
-                            $query->where('approver_type', 'user')
-                                ->where('approver_reference_id', $user->id);
-                        }
-                    );
-
-                    if ($user->role_id !== null) {
+                function ($query) use ($references): void {
+                    foreach ($references as [$type, $id]) {
                         $query->orWhere(
-                            function ($query) use ($user): void {
-                                $query->where('approver_type', 'role')
-                                    ->where('approver_reference_id', $user->role_id);
+                            function ($query) use ($type, $id): void {
+                                $query->where('approver_type', $type)
+                                    ->where('approver_reference_id', $id);
                             }
                         );
                     }
