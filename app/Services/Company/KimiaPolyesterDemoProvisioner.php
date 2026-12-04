@@ -50,9 +50,9 @@ final class KimiaPolyesterDemoProvisioner
         'stocktakes.view', 'asset_repairs.view',
     ];
 
-    public function provision(string $password, ?string $newAccountPassword = null): array
+    public function provision(?string $password): array
     {
-        return DB::transaction(function () use ($password, $newAccountPassword): array {
+        return DB::transaction(function () use ($password): array {
             $existing = Company::query()->where('code', self::COMPANY_CODE)->first();
             if ($existing) {
                 $existing->forceFill([
@@ -63,11 +63,16 @@ final class KimiaPolyesterDemoProvisioner
                 ])->save();
                 $this->reconcileFinancialControls($existing);
                 $this->reconcileWarehousePermissions($existing);
-                $this->ensureOperationalRoles($existing, $newAccountPassword);
+                $accountsWithoutPassword = $this->ensureOperationalRoles($existing, $password);
                 $this->warehouseAccesses($existing);
                 $this->ensureRepairWorkflow($existing);
 
-                return $this->summary($existing);
+                return $this->summary($existing) + [
+                    'accounts_without_password' => $accountsWithoutPassword,
+                ];
+            }
+            if ($password === null || $password === '') {
+                throw new \RuntimeException('A demo password is required to create the tenant.');
             }
             app(PermissionRegistryService::class)->sync();
 
@@ -88,7 +93,7 @@ final class KimiaPolyesterDemoProvisioner
             $this->approvalRoutes($company, $categories, $roles);
             $this->assets($company, $categories, $types, $sites, $locations, $employees, $users);
 
-            return $this->summary($company);
+            return $this->summary($company) + ['accounts_without_password' => []];
         }, 3);
     }
 
@@ -416,11 +421,14 @@ final class KimiaPolyesterDemoProvisioner
     /**
      * Older demo tenants predate the warehouse-manager and asset-manager
      * accounts. Add the missing role and account without touching any
-     * existing password; a brand new account uses the password supplied by
-     * the operator, or a random one when none was given.
+     * existing password; a brand new account uses the supplied password, or
+     * an unusable random one when none was given.
+     *
+     * @return list<string> usernames created without a usable password
      */
-    private function ensureOperationalRoles(Company $company, ?string $newAccountPassword = null): void
+    private function ensureOperationalRoles(Company $company, ?string $password): array
     {
+        $accountsWithoutPassword = [];
         $all = Permission::query()->where('is_active', true)->pluck('id', 'name');
 
         $definitions = [
@@ -448,9 +456,12 @@ final class KimiaPolyesterDemoProvisioner
                 'is_super_admin' => false,
             ]);
             if (! $user->exists) {
-                $user->password = ($newAccountPassword !== null && $newAccountPassword !== '')
-                    ? Hash::make($newAccountPassword)
-                    : Hash::make(Str::random(40));
+                if ($password !== null && $password !== '') {
+                    $user->password = Hash::make($password);
+                } else {
+                    $user->password = Hash::make(Str::random(40));
+                    $accountsWithoutPassword[] = $username;
+                }
             }
             $user->save();
 
@@ -470,6 +481,8 @@ final class KimiaPolyesterDemoProvisioner
                 }
             }
         }
+
+        return $accountsWithoutPassword;
     }
 
     private function users(Company $company, array $roles, string $password): array

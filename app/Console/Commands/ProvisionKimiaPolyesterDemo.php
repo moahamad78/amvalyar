@@ -33,11 +33,15 @@ final class ProvisionKimiaPolyesterDemo extends Command
              * supplied password is only used for demo accounts that this run
              * has to create (for example the manager seats added later).
              */
-            $provisioner->provision(
-                'existing-tenant-password-is-not-changed',
-                $password !== '' ? $password : null
-            );
-            $this->components->info('Kimia demo company already exists; feature access, warehouse access and financial controls were reconciled. Existing passwords are untouched; accounts created by this run use the supplied password.');
+            $summary = $provisioner->provision($password !== '' ? $password : null);
+
+            $this->components->info('Kimia demo company already exists; feature access, warehouse access and financial controls were reconciled. Existing passwords are untouched.');
+
+            if ($summary['accounts_without_password'] !== []) {
+                $this->components->warn(
+                    'Created without a usable password: '.implode(', ', $summary['accounts_without_password']).'. Set a password in user management, or delete those accounts and rerun with --password.'
+                );
+            }
 
             return self::SUCCESS;
         }

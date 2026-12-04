@@ -140,6 +140,30 @@ final class KimiaPolyesterDemoProvisioningTest extends TestCase
             ->assertSee('#F7941D', false);
     }
 
+    public function test_restarting_without_a_password_warns_about_the_accounts_it_creates(): void
+    {
+        config(['demo.kimia.password' => null]);
+
+        $company = Company::query()->where('code', 'KIMIA-DEMO')->sole();
+
+        $id = DB::table('users')
+            ->where('company_id', $company->id)
+            ->where('username', 'kimia.asset.manager')
+            ->value('id');
+
+        DB::table('employees')->where('user_id', $id)->update(['user_id' => null]);
+        DB::table('users')->where('id', $id)->delete();
+
+        $this->artisan('demo:provision-kimia')
+            ->expectsOutputToContain('Created without a usable password: kimia.asset.manager')
+            ->assertSuccessful();
+
+        $this->assertDatabaseHas('users', [
+            'company_id' => $company->id,
+            'username' => 'kimia.asset.manager',
+        ]);
+    }
+
     public function test_restarting_with_a_password_only_sets_the_password_of_accounts_it_creates(): void
     {
         $company = Company::query()->where('code', 'KIMIA-DEMO')->sole();
