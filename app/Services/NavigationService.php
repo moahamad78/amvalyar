@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\AssetCategoryApprovalRoute;
 use App\Models\Employee;
 use App\Models\User;
 use App\Models\WorkflowInstanceBranch;
@@ -121,6 +122,10 @@ $this->push(
                 $counts['specialist']
                 >
                 0
+                ||
+                $this->isSpecialistApprover(
+                    $user
+                )
             ) {
 
                 $this->push(
@@ -136,6 +141,14 @@ $this->push(
 
 
             if (
+                $user->hasRole(
+                    'warehouse_manager'
+                )
+                ||
+                $user->hasRole(
+                    'warehouse_supervisor'
+                )
+                ||
                 $counts['warehouse_recovery']
                 >
                 0
@@ -469,6 +482,43 @@ $this->push(
         return $groups;
     }
 
+
+    /**
+     * A specialist approver keeps the queue in the menu even when it is empty;
+     * the configured approval routes decide who is one.
+     */
+    private function isSpecialistApprover(
+        User $user
+    ): bool {
+        if ($user->isSuperAdmin()) {
+            return true;
+        }
+
+        return AssetCategoryApprovalRoute::withoutGlobalScopes()
+            ->where('company_id', $user->company_id)
+            ->where('process_type', 'inventory_request')
+            ->where('is_active', true)
+            ->where(
+                function ($query) use ($user): void {
+                    $query->where(
+                        function ($query) use ($user): void {
+                            $query->where('approver_type', 'user')
+                                ->where('approver_reference_id', $user->id);
+                        }
+                    );
+
+                    if ($user->role_id !== null) {
+                        $query->orWhere(
+                            function ($query) use ($user): void {
+                                $query->where('approver_type', 'role')
+                                    ->where('approver_reference_id', $user->role_id);
+                            }
+                        );
+                    }
+                }
+            )
+            ->exists();
+    }
 
     private function push(
         array &$items,
