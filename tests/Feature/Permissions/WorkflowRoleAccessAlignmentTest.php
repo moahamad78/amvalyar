@@ -128,6 +128,37 @@ final class WorkflowRoleAccessAlignmentTest extends TestCase
             ->assertDontSee($foreignDispute->inventoryRequest->request_number);
     }
 
+    public function test_inventory_requester_can_follow_their_own_request(): void
+    {
+        $requester = $this->userFor('commercial_manager');
+
+        self::assertTrue(
+            $requester->hasPermission('inventory_requests.view'),
+            'A manager who filed an inventory request must be able to follow it.'
+        );
+
+        $ownRequest = InventoryRequest::withoutGlobalScopes()->create([
+            'company_id' => $requester->company_id,
+            'request_number' => 'AUDIT-OWN-REQUEST',
+            'requester_user_id' => $requester->id,
+            'status' => 'fulfilled',
+        ]);
+
+        $foreignRequest = InventoryRequest::withoutGlobalScopes()->create([
+            'company_id' => $requester->company_id,
+            'request_number' => 'AUDIT-FOREIGN-REQUEST',
+            'requester_user_id' => $this->userFor('employee')->id,
+            'status' => 'fulfilled',
+        ]);
+
+        $this->loginAs($requester);
+
+        $this->get(route('inventory-requests.index'))
+            ->assertOk()
+            ->assertSee($ownRequest->request_number)
+            ->assertDontSee($foreignRequest->request_number);
+    }
+
     private function disputeFor(User $requester, string $requestNumber): DeliveryDispute
     {
         $inventoryRequest = InventoryRequest::withoutGlobalScopes()->create([

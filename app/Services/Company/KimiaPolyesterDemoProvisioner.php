@@ -258,7 +258,7 @@ final class KimiaPolyesterDemoProvisioner
             'qc_rnd_head' => ['سرپرست کنترل کیفی و R&D', ['assets.view', 'approvals.view', 'approvals.act', 'asset_repairs.view']],
             'administrative_head' => ['رئیس امور اداری', ['assets.view', 'approvals.view', 'approvals.act']],
             'factory_manager' => ['مدیر امور کارخانه', ['assets.view', 'assets.transfer', 'asset_movement_requests.view', 'asset_movement_requests.create', 'approvals.view', 'approvals.act', 'asset_repairs.view']],
-            'commercial_manager' => ['مدیر امور بازرگانی', ['assets.view', 'approvals.view', 'approvals.act']],
+            'commercial_manager' => ['مدیر امور بازرگانی', ['assets.view', 'inventory_requests.view', 'approvals.view', 'approvals.act']],
             'warehouse_supervisor' => ['سرپرست انبارها', ['assets.view', 'assets.delivery', 'assets.return', 'asset_movement_requests.view', 'asset_movement_requests.create', 'inventory_requests.view', 'approvals.view', 'approvals.act', 'final_warehouse_deliveries.view', 'warehouse_recoveries.view', 'warehouse_inventory.view', 'stocktakes.view', 'stocktakes.count']],
             'unit_manager' => ['مدیر واحد', ['assets.view', 'assets.transfer', 'assets.return', 'asset_movement_requests.view', 'asset_movement_requests.create', 'approvals.view', 'approvals.act', 'reports.view']],
             'employee' => ['پرسنل', ['assets.view', 'assets.transfer', 'assets.return', 'approvals.view', 'approvals.act', 'inventory_requests.view', 'inventory_requests.create', 'inventory_requests.edit', 'inventory_requests.submit', 'asset_movement_requests.view', 'asset_movement_requests.create', 'asset_repairs.view', 'asset_repairs.create']],
