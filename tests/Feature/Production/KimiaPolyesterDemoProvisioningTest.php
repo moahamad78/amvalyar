@@ -43,6 +43,13 @@ final class KimiaPolyesterDemoProvisioningTest extends TestCase
         $this->assertSame('#F7941D', $company->brand_accent_color);
         $this->assertSame(8, DB::table('sites')->where('company_id', $company->id)->count());
         $this->assertSame(50, DB::table('employees')->where('company_id', $company->id)->count());
+        foreach (['kimia.warehouse.manager', 'kimia.asset.manager'] as $username) {
+            $this->assertDatabaseHas('users', [
+                'company_id' => $company->id,
+                'username' => $username,
+                'is_active' => true,
+            ]);
+        }
         $assets = DB::table('assets')->where('company_id', $company->id);
         $this->assertSame(1100, (clone $assets)->count());
         $this->assertSame(1000, (clone $assets)->where('custody_type', 'employee')->count());
@@ -99,6 +106,10 @@ final class KimiaPolyesterDemoProvisioningTest extends TestCase
         $this->artisan('demo:provision-kimia')->assertSuccessful();
         $this->assertSame('Edited demo asset', DB::table('assets')->where('id', $asset->id)->value('title'));
         $this->assertEquals($passwords, DB::table('users')->where('company_id', $company->id)->pluck('password', 'id'));
+        $this->assertSame(2, DB::table('users')
+            ->where('company_id', $company->id)
+            ->whereIn('username', ['kimia.warehouse.manager', 'kimia.asset.manager'])
+            ->count());
     }
 
     public function test_company_branding_is_only_rendered_for_the_kimia_tenant(): void

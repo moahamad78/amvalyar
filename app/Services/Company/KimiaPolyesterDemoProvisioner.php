@@ -26,10 +26,29 @@ use App\Services\PermissionRegistryService;
 use App\Services\CompanyFeatureService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 final class KimiaPolyesterDemoProvisioner
 {
     private const COMPANY_CODE = 'KIMIA-DEMO';
+
+    private const WAREHOUSE_MANAGER_PERMISSIONS = [
+        'assets.view', 'assets.delivery', 'assets.return',
+        'asset_movement_requests.view', 'asset_movement_requests.create',
+        'inventory_requests.view', 'approvals.view', 'approvals.act',
+        'final_warehouse_deliveries.view', 'warehouse_recoveries.view',
+        'warehouse_inventory.view', 'warehouse_accesses.manage',
+        'stocktakes.view', 'stocktakes.create', 'stocktakes.start', 'stocktakes.count',
+    ];
+
+    private const ASSET_MANAGER_PERMISSIONS = [
+        'assets.view', 'assets.view_all', 'assets.create', 'assets.edit',
+        'assets.transfer', 'assets.delivery', 'assets.return', 'assets.delete',
+        'asset_transactions.view', 'asset_manager_requests.view', 'asset_completeness.view',
+        'asset_movement_requests.view', 'asset_movement_requests.create',
+        'approvals.view', 'approvals.act', 'reports.view', 'reports.export',
+        'stocktakes.view', 'asset_repairs.view',
+    ];
 
     public function provision(string $password): array
     {
@@ -44,6 +63,7 @@ final class KimiaPolyesterDemoProvisioner
                 ])->save();
                 $this->reconcileFinancialControls($existing);
                 $this->reconcileWarehousePermissions($existing);
+                $this->ensureOperationalRoles($existing);
                 $this->warehouseAccesses($existing);
                 $this->ensureRepairWorkflow($existing);
 
@@ -262,6 +282,8 @@ final class KimiaPolyesterDemoProvisioner
             'warehouse_supervisor' => ['سرپرست انبارها', ['assets.view', 'assets.delivery', 'assets.return', 'asset_movement_requests.view', 'asset_movement_requests.create', 'inventory_requests.view', 'approvals.view', 'approvals.act', 'final_warehouse_deliveries.view', 'warehouse_recoveries.view', 'warehouse_inventory.view', 'stocktakes.view', 'stocktakes.count']],
             'unit_manager' => ['مدیر واحد', ['assets.view', 'assets.transfer', 'assets.return', 'asset_movement_requests.view', 'asset_movement_requests.create', 'approvals.view', 'approvals.act', 'reports.view']],
             'employee' => ['پرسنل', ['assets.view', 'assets.transfer', 'assets.return', 'approvals.view', 'approvals.act', 'inventory_requests.view', 'inventory_requests.create', 'inventory_requests.edit', 'inventory_requests.submit', 'asset_movement_requests.view', 'asset_movement_requests.create', 'asset_repairs.view', 'asset_repairs.create']],
+            'warehouse_manager' => ['مدیر انبار', self::WAREHOUSE_MANAGER_PERMISSIONS],
+            'asset_manager' => ['مدیر اموال', self::ASSET_MANAGER_PERMISSIONS],
         ];
 
         $result = [];
@@ -389,6 +411,62 @@ final class KimiaPolyesterDemoProvisioner
                         ]);
                 }
             });
+    }
+
+    /**
+     * Older demo tenants predate the warehouse-manager and asset-manager
+     * accounts. Add the missing role and account without touching any
+     * existing password; a brand new account starts with a random one.
+     */
+    private function ensureOperationalRoles(Company $company): void
+    {
+        $all = Permission::query()->where('is_active', true)->pluck('id', 'name');
+
+        $definitions = [
+            'warehouse_manager' => ['مدیر انبار', self::WAREHOUSE_MANAGER_PERMISSIONS],
+            'asset_manager' => ['مدیر اموال', self::ASSET_MANAGER_PERMISSIONS],
+        ];
+
+        foreach ($definitions as $name => [$displayName, $permissions]) {
+            $role = Role::withoutGlobalScopes()->updateOrCreate(
+                ['company_id' => $company->id, 'name' => $name],
+                ['display_name' => $displayName, 'description' => 'نقش عملیاتی دمو', 'is_active' => true, 'is_system' => false]
+            );
+            $role->permissions()->syncWithoutDetaching(
+                $all->only($permissions)->values()->all()
+            );
+
+            $username = 'kimia.'.str_replace('_', '.', $name);
+            $user = User::withoutGlobalScopes()->firstOrNew(['username' => $username]);
+            $user->fill([
+                'company_id' => $company->id,
+                'name' => $displayName.' ـ دمو',
+                'email' => $username.'@demo.amvalyar.ir',
+                'role_id' => $role->id,
+                'is_active' => true,
+                'is_super_admin' => false,
+            ]);
+            if (! $user->exists) {
+                $user->password = Hash::make(Str::random(40));
+            }
+            $user->save();
+
+            $hasEmployee = Employee::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->where('user_id', $user->id)
+                ->exists();
+
+            if (! $hasEmployee) {
+                $employee = Employee::withoutGlobalScopes()
+                    ->where('company_id', $company->id)
+                    ->whereNull('user_id')
+                    ->orderBy('personnel_code')
+                    ->first();
+                if ($employee !== null) {
+                    $employee->update(['user_id' => $user->id, 'job_title' => $displayName]);
+                }
+            }
+        }
     }
 
     private function users(Company $company, array $roles, string $password): array

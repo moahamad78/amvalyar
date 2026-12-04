@@ -53,6 +53,12 @@ final class WorkspaceMenuMatrixTest extends TestCase
             'administrative_head' => ['approvals.index', 'specialist-approvals.index'],
             'factory_manager' => ['approvals.index', 'specialist-approvals.index'],
             'commercial_manager' => ['approvals.index'],
+            'warehouse_manager' => [
+                'approvals.index',
+                'final-warehouse-deliveries.index',
+                'warehouse-recoveries.index',
+            ],
+            'asset_manager' => ['approvals.index', 'asset-manager-requests.index'],
             'warehouse_supervisor' => [
                 'approvals.index',
                 'final-warehouse-deliveries.index',

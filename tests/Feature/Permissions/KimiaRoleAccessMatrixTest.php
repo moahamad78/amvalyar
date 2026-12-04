@@ -33,6 +33,8 @@ final class KimiaRoleAccessMatrixTest extends TestCase
             'administrative_head' => ['department', false],
             'factory_manager' => ['department', false],
             'commercial_manager' => ['department', false],
+            'warehouse_manager' => ['warehouse', false],
+            'asset_manager' => ['company', false],
             'warehouse_supervisor' => ['warehouse', false],
             'unit_manager' => ['department', false],
             'employee' => ['self', false],

@@ -35,6 +35,8 @@ php artisan demo:provision-kimia --force
 - `kimia.finance.manager`
 - `kimia.inspection.head`
 - `kimia.warehouse.supervisor`
+- `kimia.warehouse.manager`
+- `kimia.asset.manager`
 - `kimia.employee`
 
 همه حساب‌ها از رمز `KIMIA_DEMO_PASSWORD` استفاده می‌کنند. پیش از تحویل دمو به
