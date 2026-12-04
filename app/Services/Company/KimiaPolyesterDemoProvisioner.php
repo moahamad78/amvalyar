@@ -50,9 +50,9 @@ final class KimiaPolyesterDemoProvisioner
         'stocktakes.view', 'asset_repairs.view',
     ];
 
-    public function provision(string $password): array
+    public function provision(string $password, ?string $newAccountPassword = null): array
     {
-        return DB::transaction(function () use ($password): array {
+        return DB::transaction(function () use ($password, $newAccountPassword): array {
             $existing = Company::query()->where('code', self::COMPANY_CODE)->first();
             if ($existing) {
                 $existing->forceFill([
@@ -63,7 +63,7 @@ final class KimiaPolyesterDemoProvisioner
                 ])->save();
                 $this->reconcileFinancialControls($existing);
                 $this->reconcileWarehousePermissions($existing);
-                $this->ensureOperationalRoles($existing);
+                $this->ensureOperationalRoles($existing, $newAccountPassword);
                 $this->warehouseAccesses($existing);
                 $this->ensureRepairWorkflow($existing);
 
@@ -416,9 +416,10 @@ final class KimiaPolyesterDemoProvisioner
     /**
      * Older demo tenants predate the warehouse-manager and asset-manager
      * accounts. Add the missing role and account without touching any
-     * existing password; a brand new account starts with a random one.
+     * existing password; a brand new account uses the password supplied by
+     * the operator, or a random one when none was given.
      */
-    private function ensureOperationalRoles(Company $company): void
+    private function ensureOperationalRoles(Company $company, ?string $newAccountPassword = null): void
     {
         $all = Permission::query()->where('is_active', true)->pluck('id', 'name');
 
@@ -447,7 +448,9 @@ final class KimiaPolyesterDemoProvisioner
                 'is_super_admin' => false,
             ]);
             if (! $user->exists) {
-                $user->password = Hash::make(Str::random(40));
+                $user->password = ($newAccountPassword !== null && $newAccountPassword !== '')
+                    ? Hash::make($newAccountPassword)
+                    : Hash::make(Str::random(40));
             }
             $user->save();
 

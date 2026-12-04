@@ -21,15 +21,28 @@ final class ProvisionKimiaPolyesterDemo extends Command
             throw new RuntimeException('Use --force to provision demo data in production.');
         }
 
+        $password = (string) ($this->option('password') ?: config('demo.kimia.password', ''));
+
+        if ($password !== '' && mb_strlen($password) < 12) {
+            throw new RuntimeException('Provide --password with at least 12 characters or configure KIMIA_DEMO_PASSWORD.');
+        }
+
         if ($company = Company::query()->where('code', 'KIMIA-DEMO')->first()) {
-            $provisioner->provision('existing-tenant-password-is-not-changed');
-            $this->components->info('Kimia demo company already exists; feature access, warehouse access and financial controls were reconciled without changing passwords.');
+            /*
+             * An existing tenant keeps every password it already has. The
+             * supplied password is only used for demo accounts that this run
+             * has to create (for example the manager seats added later).
+             */
+            $provisioner->provision(
+                'existing-tenant-password-is-not-changed',
+                $password !== '' ? $password : null
+            );
+            $this->components->info('Kimia demo company already exists; feature access, warehouse access and financial controls were reconciled. Existing passwords are untouched; accounts created by this run use the supplied password.');
 
             return self::SUCCESS;
         }
 
-        $password = (string) ($this->option('password') ?: config('demo.kimia.password', ''));
-        if (mb_strlen($password) < 12) {
+        if ($password === '') {
             throw new RuntimeException('Provide --password with at least 12 characters or configure KIMIA_DEMO_PASSWORD.');
         }
 

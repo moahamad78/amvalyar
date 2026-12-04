@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -137,5 +138,43 @@ final class KimiaPolyesterDemoProvisioningTest extends TestCase
             ->assertSee('کیمیا پلی‌استر قم')
             ->assertSee('branding/kimia-polyester-logo.gif', false)
             ->assertSee('#F7941D', false);
+    }
+
+    public function test_restarting_with_a_password_only_sets_the_password_of_accounts_it_creates(): void
+    {
+        $company = Company::query()->where('code', 'KIMIA-DEMO')->sole();
+
+        $untouched = ['kimia.warehouse.supervisor', 'kimia.chief.asset.keeper'];
+
+        $before = DB::table('users')
+            ->where('company_id', $company->id)
+            ->whereIn('username', $untouched)
+            ->pluck('password', 'username')
+            ->all();
+
+        $missingIds = DB::table('users')
+            ->where('company_id', $company->id)
+            ->whereIn('username', ['kimia.warehouse.manager', 'kimia.asset.manager'])
+            ->pluck('id');
+
+        DB::table('employees')->whereIn('user_id', $missingIds)->update(['user_id' => null]);
+        DB::table('users')->whereIn('id', $missingIds)->delete();
+
+        $this->artisan('demo:provision-kimia', ['--password' => 'recreated-password-strong'])->assertSuccessful();
+
+        $this->assertSame($before, DB::table('users')
+            ->where('company_id', $company->id)
+            ->whereIn('username', $untouched)
+            ->pluck('password', 'username')
+            ->all());
+
+        foreach (['kimia.warehouse.manager', 'kimia.asset.manager'] as $username) {
+            $user = User::withoutGlobalScopes()->where('username', $username)->firstOrFail();
+
+            $this->assertTrue(
+                Hash::check('recreated-password-strong', $user->password),
+                $username.' must receive the supplied password.'
+            );
+        }
     }
 }
