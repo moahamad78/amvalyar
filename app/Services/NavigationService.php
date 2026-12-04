@@ -108,6 +108,11 @@ $this->push(
                 $user
             );
 
+        $roleAccess =
+            app(
+                RoleAccessService::class
+            );
+
         if (
             $user->hasPermission(
                 'approvals.view'
@@ -294,7 +299,7 @@ $this->push(
             'دسته‌بندی و انواع دارایی',
             'asset-reference.index',
             'asset-reference.*',
-            'assets.view'
+            'asset_types.manage'
         );
 
         $this->push(
@@ -320,8 +325,6 @@ $this->push(
         if (
             $user->isSuperAdmin()
             ||
-            $user->hasPermission('employees.create')
-            ||
             $user->hasPermission('assets.create')
         ) {
             $this->push(
@@ -332,14 +335,16 @@ $this->push(
                 'bulk-import.*'
             );
 
-            $this->push(
-                $assets,
-                $user,
-                'راه‌اندازی اولیه و اطلاعات پایه',
-                'initial-setup.index',
-                'initial-setup.*',
-                'assets.create'
-            );
+            if ($roleAccess->financialEdit($user)) {
+                $this->push(
+                    $assets,
+                    $user,
+                    'راه‌اندازی اولیه و اطلاعات پایه',
+                    'initial-setup.index',
+                    'initial-setup.*',
+                    'assets.create'
+                );
+            }
         }
 
         if (!empty($assets)) {
@@ -454,7 +459,9 @@ $this->push(
 
         $workspace = [];
         $this->push($workspace, $user, 'مرکز گزارش‌ها', 'reports.index', 'reports.index', 'reports.view');
-        $this->push($workspace, $user, 'گزارش تعمیر و نگهداری', 'reports.repairs', 'reports.repairs', 'reports.view');
+        if ($roleAccess->financial($user)) {
+            $this->push($workspace, $user, 'گزارش تعمیر و نگهداری', 'reports.repairs', 'reports.repairs', 'reports.view');
+        }
         $this->push($workspace, $user, 'نمودارهای من', 'workspace.charts', 'workspace.charts*', 'reports.view');
         if ($user->isSuperAdmin() || $user->hasRole('company_admin')) {
             $this->push($workspace, $user, 'سابقه ورود و فعالیت', 'workspace.history', 'workspace.history');
