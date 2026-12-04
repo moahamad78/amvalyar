@@ -17,12 +17,21 @@
             </div>
         </div>
 
-        <a
-            href="{{ route('approvals.index') }}"
-            class="btn btn-outline-secondary"
-        >
-            بازگشت
-        </a>
+        <div class="d-flex gap-2">
+            <a
+                href="{{ route('final-warehouse-deliveries.history') }}"
+                class="btn btn-outline-primary"
+            >
+                تاریخچهٔ تحویل‌های تکمیل‌شده
+            </a>
+
+            <a
+                href="{{ route('approvals.index') }}"
+                class="btn btn-outline-secondary"
+            >
+                بازگشت
+            </a>
+        </div>
     </div>
 
     @if(session('success'))

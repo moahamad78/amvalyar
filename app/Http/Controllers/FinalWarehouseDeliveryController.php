@@ -12,7 +12,9 @@ use App\Models\InventoryRequestItem;
 use App\Models\User;
 use App\Models\WorkflowInstance;
 use App\Models\WorkflowInstanceStep;
+use App\Support\JalaliDate;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 final class FinalWarehouseDeliveryController extends Controller
@@ -214,6 +216,339 @@ final class FinalWarehouseDeliveryController extends Controller
                 );
 
 
+        $rows =
+            $this->allocationRows(
+                $inventoryRequest,
+                'approved'
+            );
+
+
+        return view(
+            'final_warehouse_deliveries.show',
+            compact(
+                'step',
+                'instance',
+                'inventoryRequest',
+                'rows'
+            )
+        );
+    }
+
+
+    public function history(
+        Request $request
+    ): View {
+
+        $user =
+            $request->user();
+
+        $employee =
+            $this->resolveEmployee(
+                $user
+            );
+
+
+        $steps =
+            WorkflowInstanceStep::query()
+                ->where(
+                    'code',
+                    'FINAL-WAREHOUSE-DELIVERY'
+                )
+                ->where(
+                    'status',
+                    'approved'
+                )
+                ->with('instance')
+                ->orderByDesc('acted_at')
+                ->orderByDesc('id')
+                ->limit(100)
+                ->get()
+                ->filter(
+                    function (
+                        WorkflowInstanceStep $step
+                    ) use (
+                        $user,
+                        $employee
+                    ): bool {
+
+                        $instance =
+                            $this->completedDeliveryInstance(
+                                $step
+                            );
+
+
+                        return
+                            $instance !== null
+                            &&
+                            $this->isSameCompany(
+                                $user,
+                                $instance
+                            )
+                            &&
+                            $this->actorMatches(
+                                $user,
+                                $employee,
+                                $step
+                            );
+                    }
+                )
+                ->values();
+
+
+        $instances =
+            WorkflowInstance::withoutGlobalScopes()
+                ->whereIn(
+                    'id',
+                    $steps->pluck('workflow_instance_id')
+                )
+                ->get()
+                ->keyBy('id');
+
+
+        $requests =
+            InventoryRequest::withoutGlobalScopes()
+                ->with([
+                    'requesterEmployee',
+                    'requesterUser',
+                    'targetSite',
+                    'targetDepartment',
+                    'targetLocation',
+                ])
+                ->whereIn(
+                    'id',
+                    $instances
+                        ->pluck('subject_id')
+                        ->filter()
+                )
+                ->get()
+                ->keyBy('id');
+
+
+        $deliveredCounts =
+            InventoryRequestAllocation::withoutGlobalScopes()
+                ->whereIn(
+                    'inventory_request_id',
+                    $requests->keys()
+                )
+                ->where(
+                    'status',
+                    'delivered'
+                )
+                ->selectRaw(
+                    'inventory_request_id, COUNT(*) as total'
+                )
+                ->groupBy('inventory_request_id')
+                ->pluck('total', 'inventory_request_id');
+
+
+        $rows =
+            $steps
+                ->map(
+                    function (
+                        WorkflowInstanceStep $step
+                    ) use (
+                        $instances,
+                        $requests,
+                        $deliveredCounts
+                    ): array {
+
+                        $inventoryRequest =
+                            $requests->get(
+                                $instances
+                                    ->get(
+                                        $step->workflow_instance_id
+                                    )
+                                    ?->subject_id
+                            );
+
+
+                        return [
+                            'step' =>
+                                $step,
+
+                            'request' =>
+                                $inventoryRequest,
+
+                            'asset_count' =>
+                                (int) (
+                                    $deliveredCounts[
+                                        $inventoryRequest?->id
+                                    ]
+                                    ?? 0
+                                ),
+                        ];
+                    }
+                )
+                ->filter(
+                    fn (array $row): bool =>
+                        $row['request'] !== null
+                )
+                ->values();
+
+
+        return view(
+            'final_warehouse_deliveries.history',
+            compact('rows')
+        );
+    }
+
+
+    /**
+     * رسید تحویل تکمیل‌شده؛ فقط‌خواندنی و بدون هیچ مسیر تغییردهنده.
+     */
+    public function receipt(
+        Request $request,
+        WorkflowInstanceStep $step
+    ): View {
+
+        $user =
+            $request->user();
+
+        $employee =
+            $this->resolveEmployee(
+                $user
+            );
+
+
+        $instance =
+            $this->completedDeliveryInstance(
+                $step
+            );
+
+
+        if (
+            $instance === null
+            ||
+            !$this->isSameCompany(
+                $user,
+                $instance
+            )
+        ) {
+            abort(404);
+        }
+
+
+        if (
+            !$this->actorMatches(
+                $user,
+                $employee,
+                $step
+            )
+        ) {
+            abort(403);
+        }
+
+
+        $inventoryRequest =
+            InventoryRequest::withoutGlobalScopes()
+                ->with([
+                    'requesterEmployee',
+                    'requesterUser',
+                    'site',
+                    'department',
+                    'targetSite',
+                    'targetDepartment',
+                    'targetLocation',
+                    'company',
+                ])
+                ->findOrFail(
+                    $instance->subject_id
+                );
+
+
+        $rows =
+            $this->allocationRows(
+                $inventoryRequest,
+                'delivered'
+            );
+
+
+        $step->loadMissing([
+            'actedByUser',
+            'actedByEmployee',
+        ]);
+
+
+        return view(
+            'final_warehouse_deliveries.receipt',
+            [
+                'step' =>
+                    $step,
+
+                'inventoryRequest' =>
+                    $inventoryRequest,
+
+                'rows' =>
+                    $rows,
+
+                'deliveredAt' =>
+                    JalaliDate::dateTime(
+                        $step->acted_at
+                    ),
+            ]
+        );
+    }
+
+
+    private function completedDeliveryInstance(
+        WorkflowInstanceStep $step
+    ): ?WorkflowInstance {
+
+        if (
+            $step->code
+            !==
+            'FINAL-WAREHOUSE-DELIVERY'
+            ||
+            $step->status
+            !==
+            'approved'
+        ) {
+            return null;
+        }
+
+
+        $instance =
+            $step->instance;
+
+
+        if (
+            $instance === null
+            ||
+            $instance->subject_type
+            !==
+            InventoryRequest::class
+            ||
+            $instance->subject_id
+            ===
+            null
+        ) {
+            return null;
+        }
+
+
+        return $instance;
+    }
+
+
+    private function isSameCompany(
+        User $user,
+        WorkflowInstance $instance
+    ): bool {
+
+        return
+            $user->isSuperAdmin()
+            ||
+            (int) $instance->company_id
+            ===
+            (int) $user->company_id;
+    }
+
+
+    private function allocationRows(
+        InventoryRequest $inventoryRequest,
+        string $status
+    ): Collection {
+
         $allocations =
             InventoryRequestAllocation::query()
                 ->where(
@@ -222,7 +557,7 @@ final class FinalWarehouseDeliveryController extends Controller
                 )
                 ->where(
                     'status',
-                    'approved'
+                    $status
                 )
                 ->orderBy('id')
                 ->get();
@@ -258,45 +593,33 @@ final class FinalWarehouseDeliveryController extends Controller
                 ->keyBy('id');
 
 
-        $rows =
-            $allocations
-                ->map(
-                    function (
-                        InventoryRequestAllocation $allocation
-                    ) use (
-                        $assets,
-                        $requestItems
-                    ): array {
+        return $allocations
+            ->map(
+                function (
+                    InventoryRequestAllocation $allocation
+                ) use (
+                    $assets,
+                    $requestItems
+                ): array {
 
-                        return [
+                    return [
 
-                            'allocation' =>
-                                $allocation,
+                        'allocation' =>
+                            $allocation,
 
-                            'asset' =>
-                                $assets->get(
-                                    (int) $allocation->asset_id
-                                ),
+                        'asset' =>
+                            $assets->get(
+                                (int) $allocation->asset_id
+                            ),
 
-                            'request_item' =>
-                                $requestItems->get(
-                                    (int) $allocation
-                                        ->inventory_request_item_id
-                                ),
-                        ];
-                    }
-                );
-
-
-        return view(
-            'final_warehouse_deliveries.show',
-            compact(
-                'step',
-                'instance',
-                'inventoryRequest',
-                'rows'
-            )
-        );
+                        'request_item' =>
+                            $requestItems->get(
+                                (int) $allocation
+                                    ->inventory_request_item_id
+                            ),
+                    ];
+                }
+            );
     }
 
 

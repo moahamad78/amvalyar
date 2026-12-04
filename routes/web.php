@@ -1863,6 +1863,21 @@ Route::get(
     );
 
 Route::get(
+    '/final-warehouse-deliveries/history',
+    [
+        FinalWarehouseDeliveryController::class,
+        'history',
+    ]
+)
+    ->middleware([
+        EnsureActiveLoginSession::class,
+        'permission:approvals.view',
+    ])
+    ->name(
+        'final-warehouse-deliveries.history'
+    );
+
+Route::get(
     '/final-warehouse-deliveries/{step}',
     [
         FinalWarehouseDeliveryController::class,
@@ -1875,6 +1890,21 @@ Route::get(
     ])
     ->name(
         'final-warehouse-deliveries.show'
+    );
+
+Route::get(
+    '/final-warehouse-deliveries/{step}/receipt',
+    [
+        FinalWarehouseDeliveryController::class,
+        'receipt',
+    ]
+)
+    ->middleware([
+        EnsureActiveLoginSession::class,
+        'permission:approvals.view',
+    ])
+    ->name(
+        'final-warehouse-deliveries.receipt'
     );
 
 Route::middleware([
