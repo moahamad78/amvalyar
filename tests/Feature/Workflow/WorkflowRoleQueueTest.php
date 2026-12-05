@@ -1,0 +1,268 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Workflow;
+
+use App\Http\Middleware\EnsureActiveLoginSession;
+use App\Models\Company;
+use App\Models\Employee;
+use App\Models\Permission;
+use App\Models\Role;
+use App\Models\User;
+use App\Models\Workflow;
+use App\Models\WorkflowInstance;
+use App\Models\WorkflowInstanceStep;
+use App\Models\WorkflowStep;
+use App\Services\WorkflowRuntimeService;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+/**
+ * نقش تازه نباید به «اولین کاربر فعال نقش» قفل شود. در حالت صف، همهٔ
+ * دارندگان واجد نقش کار را می‌بینند، یکی آن را برمی‌دارد و پس از آن
+ * دیگران فقط وضعیت «در دست بررسی» را می‌بینند. حالت «همهٔ نقش» تا
+ * امضای همهٔ دارندگان فعال باز می‌ماند.
+ */
+final class WorkflowRoleQueueTest extends TestCase
+{
+    use DatabaseTransactions;
+
+
+    public function test_role_queue_step_is_not_bound_to_the_first_role_user(): void
+    {
+        [$workflow, $requester, $requesterEmployee, $first, $second] = $this->fixture('role_queue');
+
+        $instance = $this->start($workflow, $requester, $requesterEmployee);
+
+        $step = $instance->steps->firstOrFail();
+
+        self::assertSame('role_queue', $step->approval_mode);
+        self::assertNull($step->resolved_user_id);
+        self::assertNull($step->resolved_employee_id);
+        self::assertNotNull($step->resolved_role_id);
+        self::assertSame((int) $first->role_id, (int) $step->resolved_role_id);
+        self::assertSame('pending', $step->status);
+        self::assertSame('pending', $instance->status);
+        self::assertSame((int) $second->role_id, (int) $step->resolved_role_id);
+    }
+
+
+    public function test_both_role_holders_see_the_queued_step_and_only_one_can_take_it(): void
+    {
+        [$workflow, $requester, $requesterEmployee, $first, $second] = $this->fixture('role_queue');
+
+        $instance = $this->start($workflow, $requester, $requesterEmployee);
+        $step = $instance->steps->firstOrFail();
+
+        $this->actingAs($first)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->get(route('approvals.index'))
+            ->assertOk()
+            ->assertSee($workflow->name);
+
+        $this->actingAs($second)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->get(route('approvals.show', $step))
+            ->assertOk();
+
+        $this->actingAs($second)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->post(route('approvals.act', $step), ['action' => 'approve'])
+            ->assertRedirect(route('approvals.index'));
+
+        $step->refresh();
+
+        self::assertSame('approved', $step->status);
+        self::assertSame((int) $second->id, (int) $step->claimed_by_user_id);
+        self::assertDatabaseHas('workflow_step_claims', [
+            'workflow_instance_step_id' => $step->id,
+            'user_id' => $second->id,
+        ]);
+
+        $this->actingAs($first)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->get(route('approvals.show', $step))
+            ->assertNotFound();
+
+        $this->actingAs($first)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->get(route('approvals.index'))
+            ->assertOk()
+            ->assertDontSee($workflow->name);
+    }
+
+
+    public function test_role_all_step_stays_pending_until_every_active_role_user_signs(): void
+    {
+        [$workflow, $requester, $requesterEmployee, $first, $second] = $this->fixture('role_all');
+
+        $instance = $this->start($workflow, $requester, $requesterEmployee);
+        $step = $instance->steps->firstOrFail();
+
+        $this->actingAs($first)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->post(route('approvals.act', $step), ['action' => 'approve'])
+            ->assertRedirect(route('approvals.index'));
+
+        $step->refresh();
+        $instance->refresh();
+
+        self::assertSame('pending', $step->status);
+        self::assertSame('pending', $instance->status);
+        self::assertSame((int) $step->id, (int) $instance->current_step_id);
+        self::assertDatabaseHas('workflow_step_claims', [
+            'workflow_instance_step_id' => $step->id,
+            'user_id' => $first->id,
+        ]);
+
+        $this->actingAs($first)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->get(route('approvals.show', $step))
+            ->assertNotFound();
+
+        $this->actingAs($second)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->get(route('approvals.show', $step))
+            ->assertOk();
+
+        $this->actingAs($second)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->post(route('approvals.act', $step), ['action' => 'approve'])
+            ->assertRedirect(route('approvals.index'));
+
+        $step->refresh();
+        $instance->refresh();
+
+        self::assertSame('approved', $step->status);
+        self::assertSame('completed', $instance->status);
+        self::assertNull($instance->current_step_id);
+    }
+
+
+    public function test_single_role_mode_keeps_the_legacy_first_user_assignment(): void
+    {
+        [$workflow, $requester, $requesterEmployee, $first] = $this->fixture('single');
+
+        $instance = $this->start($workflow, $requester, $requesterEmployee);
+        $step = $instance->steps->firstOrFail();
+
+        self::assertSame('single', $step->approval_mode);
+        self::assertSame((int) $first->id, (int) $step->resolved_user_id);
+        self::assertSame('pending', $step->status);
+    }
+
+
+    /**
+     * @return array{0: Workflow, 1: User, 2: Employee, 3: User, 4: User}
+     */
+    private function fixture(string $mode): array
+    {
+        $suffix = Str::upper(Str::random(8));
+
+        $company = Company::withoutGlobalScopes()->create([
+            'name' => 'شرکت آزمون صف نقش '.$suffix,
+            'code' => 'ROLE-QUEUE-'.$suffix,
+            'status' => 'active',
+        ]);
+
+        $role = Role::create([
+            'company_id' => $company->id,
+            'name' => 'audit_role_'.strtolower($suffix),
+            'display_name' => 'نقش آزمون صف',
+            'is_active' => true,
+            'is_system' => false,
+        ]);
+
+        foreach (['approvals.view', 'approvals.act'] as $permissionName) {
+            $permission = Permission::firstOrCreate(
+                ['name' => $permissionName],
+                [
+                    'display_name' => $permissionName,
+                    'is_active' => true,
+                ]
+            );
+
+            $role->permissions()->syncWithoutDetaching([$permission->id]);
+        }
+
+        $first = $this->user($company, $role, 'first', $suffix);
+        $second = $this->user($company, $role, 'second', $suffix);
+
+        $requester = $this->user($company, null, 'requester', $suffix);
+
+        $requesterEmployee = Employee::withoutGlobalScopes()->create([
+            'company_id' => $company->id,
+            'user_id' => $requester->id,
+            'personnel_code' => 'RQ-'.$suffix,
+            'display_name' => 'درخواست‌کنندهٔ آزمون صف نقش',
+            'is_active' => true,
+        ]);
+
+        $workflow = Workflow::withoutGlobalScopes()->create([
+            'company_id' => $company->id,
+            'name' => 'گردش آزمون صف نقش '.$mode.' '.$suffix,
+            'code' => 'ROLE-QUEUE-'.$mode.'-'.$suffix,
+            'process_type' => 'custom',
+            'is_active' => true,
+            'is_default' => false,
+            'version' => 1,
+        ]);
+
+        WorkflowStep::withoutGlobalScopes()->create([
+            'workflow_id' => $workflow->id,
+            'name' => 'تأیید نقش‌محور',
+            'code' => 'ROLE-APPROVAL',
+            'step_type' => 'approval',
+            'approver_type' => 'role',
+            'approver_reference_id' => $role->id,
+            'sort_order' => 10,
+            'is_required' => true,
+            'is_active' => true,
+            'rejection_action' => 'terminate',
+            'settings' => [
+                'approval_mode' => $mode,
+            ],
+        ]);
+
+        return [$workflow->fresh(), $requester, $requesterEmployee, $first, $second];
+    }
+
+
+    private function user(
+        Company $company,
+        ?Role $role,
+        string $kind,
+        string $suffix
+    ): User {
+
+        return User::withoutGlobalScopes()->create([
+            'company_id' => $company->id,
+            'name' => 'کاربر '.$kind.' '.$suffix,
+            'username' => strtolower($kind).'-'.strtolower($suffix),
+            'email' => strtolower($kind).'-'.strtolower($suffix).'@example.test',
+            'password' => bcrypt('test-password'),
+            'role_id' => $role?->id,
+            'is_active' => true,
+            'is_super_admin' => false,
+        ]);
+    }
+
+
+    private function start(
+        Workflow $workflow,
+        User $requester,
+        Employee $requesterEmployee
+    ): WorkflowInstance {
+
+        return app(WorkflowRuntimeService::class)->start(
+            $workflow,
+            $requesterEmployee,
+            $requester,
+            context: [
+                'source' => 'role-queue-test',
+            ]
+        );
+    }
+}

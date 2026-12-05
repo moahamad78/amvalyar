@@ -16,6 +16,7 @@ use App\Models\WorkflowInstance;
 use App\Models\WorkflowInstanceStep;
 use App\Services\InventoryAssetAllocationService;
 use App\Services\WorkflowRuntimeService;
+use App\Services\WorkflowStepClaimService;
 use App\Services\WarehouseSpecialistGateService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
@@ -47,6 +48,7 @@ final class MyApprovalController extends Controller
                     'instance.requesterEmployee',
                     'resolvedEmployee',
                     'resolvedUser',
+                    'claimedByUser',
                 ])
                 ->where(
                     'status',
@@ -83,35 +85,34 @@ final class MyApprovalController extends Controller
         |--------------------------------------------------------------------------
         */
 
-        if (
-            $employee !== null
-        ) {
+        $query->where(
+            function ($query) use (
+                $user,
+                $employee
+            ): void {
 
-            $query->where(
-                function ($query) use (
-                    $user,
-                    $employee
-                ): void {
+                $query->where(
+                    'resolved_user_id',
+                    $user->id
+                );
 
-                    $query
-                        ->where(
-                            'resolved_user_id',
-                            $user->id
-                        )
-                        ->orWhere(
-                            'resolved_employee_id',
-                            $employee->id
-                        );
+                if ($employee !== null) {
+
+                    $query->orWhere(
+                        'resolved_employee_id',
+                        $employee->id
+                    );
                 }
-            );
 
-        } else {
+                if ($user->role_id !== null) {
 
-            $query->where(
-                'resolved_user_id',
-                $user->id
-            );
-        }
+                    $query->orWhere(
+                        fn ($roleQueue) =>
+                            $roleQueue->pendingForRoleQueue($user)
+                    );
+                }
+            }
+        );
 
 
         $steps =
@@ -577,19 +578,32 @@ final class MyApprovalController extends Controller
                     $action === 'approve'
                 ) {
 
-                    $runtimeService->approve(
-                        instance:
-                            $instance,
+                    $result =
+                        $runtimeService->approve(
+                            instance:
+                                $instance,
 
-                        actorEmployee:
-                            $employee,
+                            actorEmployee:
+                                $employee,
 
-                        actorUser:
-                            $user,
+                            actorUser:
+                                $user,
 
-                        comment:
-                            $comment
-                    );
+                            comment:
+                                $comment
+                        );
+
+
+                    $signedOnly =
+                        $step->approval_mode
+                        ===
+                        WorkflowStepClaimService::MODE_ROLE_ALL
+                        &&
+                        $result->status === 'pending'
+                        &&
+                        (int) $result->current_step_id
+                        ===
+                        (int) $step->id;
 
 
                     return redirect()
@@ -598,7 +612,9 @@ final class MyApprovalController extends Controller
                         )
                         ->with(
                             'success',
-                            'مرحله با موفقیت تأیید شد.'
+                            $signedOnly
+                                ? 'امضای شما ثبت شد؛ این مرحله تا تأیید سایر اعضای نقش باز می‌ماند.'
+                                : 'مرحله با موفقیت تأیید شد.'
                         );
                 }
 
@@ -1143,10 +1159,58 @@ final class MyApprovalController extends Controller
             (int) $employee->id;
 
 
+        $roleMatches =
+            $user->role_id !== null
+            &&
+            $step->resolved_role_id !== null
+            &&
+            in_array(
+                $step->approval_mode,
+                [
+                    WorkflowStepClaimService::MODE_ROLE_QUEUE,
+                    WorkflowStepClaimService::MODE_ROLE_ALL,
+                ],
+                true
+            )
+            &&
+            (int) $user->role_id
+            ===
+            (int) $step->resolved_role_id;
+
+
+        if (
+            $roleMatches
+            &&
+            $step->approval_mode === WorkflowStepClaimService::MODE_ROLE_QUEUE
+            &&
+            $step->claimed_by_user_id !== null
+            &&
+            (int) $step->claimed_by_user_id !== (int) $user->id
+        ) {
+            abort(404);
+        }
+
+
+        if (
+            $roleMatches
+            &&
+            $step->approval_mode === WorkflowStepClaimService::MODE_ROLE_ALL
+            &&
+            $step->claims()
+                ->where('user_id', $user->id)
+                ->whereNull('released_at')
+                ->exists()
+        ) {
+            abort(404);
+        }
+
+
         if (
             !$userMatches
             &&
             !$employeeMatches
+            &&
+            !$roleMatches
         ) {
             abort(404);
         }

@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\Workflow;
 use App\Models\WorkflowInstance;
 use App\Models\WorkflowInstanceStep;
+use App\Models\WorkflowStep;
 use App\Models\WorkflowStepAction;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -19,7 +20,8 @@ final class WorkflowRuntimeService
         private readonly WorkflowApproverResolver $approverResolver,
         private readonly AssetMovementFinalizer $assetMovementFinalizer,
         private readonly AssetRepairWorkflowFinalizer $assetRepairWorkflowFinalizer,
-        private readonly InventoryRequestWorkflowFinalizer $inventoryRequestWorkflowFinalizer
+        private readonly InventoryRequestWorkflowFinalizer $inventoryRequestWorkflowFinalizer,
+        private readonly WorkflowStepClaimService $stepClaimService
     ) {
     }
 
@@ -168,6 +170,9 @@ final class WorkflowRuntimeService
                             'approver_reference_id' =>
                                 $step->approver_reference_id,
 
+                            'approval_mode' =>
+                                $this->approvalModeFor($step),
+
                             'sort_order' =>
                                 $step->sort_order,
 
@@ -299,6 +304,10 @@ final class WorkflowRuntimeService
             $resolved['user']
             ?? null;
 
+        $roleId =
+            $resolved['role_id']
+            ?? null;
+
 
         if (
             $step->approver_type !== null
@@ -308,6 +317,8 @@ final class WorkflowRuntimeService
             $employee === null
             &&
             $user === null
+            &&
+            $roleId === null
         ) {
 
             throw ValidationException::withMessages([
@@ -323,6 +334,9 @@ final class WorkflowRuntimeService
 
             'resolved_user_id' =>
                 $user?->id,
+
+            'resolved_role_id' =>
+                $roleId,
 
             'status' =>
                 'pending',
@@ -386,6 +400,22 @@ final class WorkflowRuntimeService
                     $actorEmployee,
                     $actorUser
                 );
+
+
+                if (
+                    $this->registerRoleQueueParticipation(
+                        $instance,
+                        $step,
+                        $actorEmployee,
+                        $actorUser
+                    )
+                ) {
+
+                    return $instance->fresh([
+                        'steps',
+                        'currentStep',
+                    ]);
+                }
 
 
                 $fromStatus =
@@ -583,6 +613,18 @@ final class WorkflowRuntimeService
                     $actorEmployee,
                     $actorUser
                 );
+
+
+                if (
+                    $actorUser !== null
+                    &&
+                    $step->approval_mode === WorkflowStepClaimService::MODE_ROLE_QUEUE
+                ) {
+                    $this->stepClaimService->claim(
+                        $step,
+                        $actorUser
+                    );
+                }
 
 
                 $fromStatus =
@@ -1082,6 +1124,92 @@ final class WorkflowRuntimeService
             ]);
     }
 
+    /**
+     * برداشتن کار از صف نقش یا ثبت امضای یکی از اعضای نقش.
+     *
+     * @return bool true یعنی مرحله هنوز باز است و نباید جلو برود.
+     */
+    private function registerRoleQueueParticipation(
+        WorkflowInstance $instance,
+        WorkflowInstanceStep $step,
+        ?Employee $actorEmployee,
+        ?User $actorUser
+    ): bool {
+
+        if (
+            $actorUser === null
+            || !$this->stepClaimService->isRoleQueueStep($step)
+        ) {
+            return false;
+        }
+
+
+        if ($step->approval_mode === WorkflowStepClaimService::MODE_ROLE_ALL) {
+
+            $this->stepClaimService->recordSignature(
+                $step,
+                $actorUser
+            );
+
+
+            if ($this->stepClaimService->allRoleUsersSigned($step)) {
+                return false;
+            }
+
+
+            $this->recordAction(
+                instance: $instance,
+                step: $step,
+                action: 'role_signature',
+                fromStatus: 'pending',
+                toStatus: 'pending',
+                actorEmployee: $actorEmployee,
+                actorUser: $actorUser,
+                comment: 'امضای یکی از اعضای نقش ثبت شد؛ در انتظار سایر اعضا.',
+                metadata: [
+                    'approval_mode' => WorkflowStepClaimService::MODE_ROLE_ALL,
+                    'remaining' => $this->stepClaimService->remainingSignatures($step),
+                ]
+            );
+
+
+            return true;
+        }
+
+
+        $this->stepClaimService->claim(
+            $step,
+            $actorUser
+        );
+
+
+        return false;
+    }
+
+
+    private function approvalModeFor(
+        WorkflowStep $step
+    ): string {
+
+        $mode =
+            $step->settings['approval_mode']
+            ?? null;
+
+
+        return in_array(
+            $mode,
+            [
+                WorkflowStepClaimService::MODE_SINGLE,
+                WorkflowStepClaimService::MODE_ROLE_QUEUE,
+                WorkflowStepClaimService::MODE_ROLE_ALL,
+            ],
+            true
+        )
+            ? $mode
+            : WorkflowStepClaimService::MODE_SINGLE;
+    }
+
+
     private function ensureInstancePending(
         WorkflowInstance $instance
     ): void {
@@ -1233,6 +1361,50 @@ final class WorkflowRuntimeService
             (int) $step->resolved_employee_id;
 
 
+        $roleMatches =
+            $actorUser !== null
+            &&
+            $step->resolved_role_id !== null
+            &&
+            $this->stepClaimService->isRoleQueueStep($step)
+            &&
+            (int) $actorUser->role_id
+            ===
+            (int) $step->resolved_role_id;
+
+
+        if (
+            $roleMatches
+            &&
+            $step->approval_mode === WorkflowStepClaimService::MODE_ROLE_QUEUE
+            &&
+            $step->claimed_by_user_id !== null
+            &&
+            (int) $step->claimed_by_user_id !== (int) $actorUser->id
+        ) {
+
+            throw ValidationException::withMessages([
+                'actor' =>
+                    'این مرحله توسط کاربر دیگری از نقش شما برداشته شده است.',
+            ]);
+        }
+
+
+        if (
+            $roleMatches
+            &&
+            $step->approval_mode === WorkflowStepClaimService::MODE_ROLE_ALL
+            &&
+            $this->stepClaimService->hasSigned($step, $actorUser)
+        ) {
+
+            throw ValidationException::withMessages([
+                'actor' =>
+                    'امضای شما قبلاً برای این مرحله ثبت شده است.',
+            ]);
+        }
+
+
         $userMatches =
             $actorUser !== null
             &&
@@ -1247,6 +1419,8 @@ final class WorkflowRuntimeService
             !$employeeMatches
             &&
             !$userMatches
+            &&
+            !$roleMatches
         ) {
 
             throw ValidationException::withMessages([

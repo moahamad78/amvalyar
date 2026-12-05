@@ -199,6 +199,14 @@ final class TaskCenterService
                             $employee->id
                         );
                     }
+
+                    if ($user->role_id !== null) {
+
+                        $query->orWhere(
+                            fn ($roleQueue) =>
+                                $roleQueue->pendingForRoleQueue($user)
+                        );
+                    }
                 }
             )
             ->with([

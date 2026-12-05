@@ -133,9 +133,29 @@
 
                         <td>
 
-                            <span class="badge bg-warning text-dark">
-                                در انتظار تأیید
-                            </span>
+                            @if(in_array($step->approval_mode, ['role_queue', 'role_all'], true))
+
+                                @if($step->claimed_by_user_id !== null)
+
+                                    <span class="badge bg-info text-dark">
+                                        در دست بررسی توسط {{ $step->claimedByUser?->name ?? '—' }}
+                                    </span>
+
+                                @else
+
+                                    <span class="badge bg-secondary">
+                                        در صف نقش شما
+                                    </span>
+
+                                @endif
+
+                            @else
+
+                                <span class="badge bg-warning text-dark">
+                                    در انتظار تأیید
+                                </span>
+
+                            @endif
 
                         </td>
 

@@ -299,7 +299,7 @@ final class WorkflowApproverResolver
         }
 
 
-        $user =
+        $roleUsers =
             User::withoutGlobalScopes()
                 ->where(
                     'company_id',
@@ -312,7 +312,45 @@ final class WorkflowApproverResolver
                 ->where(
                     'is_active',
                     true
-                )
+                );
+
+        $approvalMode =
+            $step->approval_mode
+            ?: 'single';
+
+
+        if (
+            in_array(
+                $approvalMode,
+                ['role_queue', 'role_all'],
+                true
+            )
+        ) {
+
+            if (!$roleUsers->exists()) {
+
+                throw ValidationException::withMessages([
+                    'approver_reference_id' =>
+                        'هیچ کاربر فعال دارای این نقش در شرکت وجود ندارد.',
+                ]);
+            }
+
+
+            /*
+             * صف نقش: هیچ کاربر قطعی تخصیص نمی‌یابد؛
+             * کارتابل بر اساس resolved_role_id نمایش می‌دهد.
+             */
+
+            return [
+                'employee' => null,
+                'user' => null,
+                'role_id' => $role->id,
+            ];
+        }
+
+
+        $user =
+            $roleUsers
                 ->orderBy('id')
                 ->first();
 
