@@ -269,35 +269,10 @@ final class WorkflowStepClaimService
         WorkflowInstanceStep $step
     ): int {
 
-        $activeUserIds =
-            $this->activeRoleUserIds(
-                $step
-            );
-
-
-        $signedUserIds =
-            WorkflowStepClaim::query()
-                ->where(
-                    'workflow_instance_step_id',
-                    $step->id
-                )
-                ->whereNull(
-                    'released_at'
-                )
-                ->pluck('user_id')
-                ->map(
-                    fn ($id): int => (int) $id
-                )
-                ->all();
-
-
-        return max(
-            0,
-            count(
-                array_diff(
-                    $activeUserIds,
-                    $signedUserIds
-                )
+        return count(
+            array_diff(
+                $this->activeRoleUserIds($step),
+                $this->signedUserIds($step)
             )
         );
     }
@@ -307,18 +282,47 @@ final class WorkflowStepClaimService
         WorkflowInstanceStep $step
     ): bool {
 
+        $approverIds =
+            $this->activeRoleUserIds(
+                $step
+            );
+
+
         /*
          * نقشِ بدون تأییدکنندهٔ مجاز یعنی «همه امضا کرده‌اند» نیست؛ وگرنه
          * مرحله بی‌آنکه کسی امضا کند عبور می‌کند.
          */
 
-        if ($this->activeRoleUserIds($step) === []) {
-            return false;
-        }
+        return $approverIds !== []
+            && array_diff(
+                $approverIds,
+                $this->signedUserIds($step)
+            ) === [];
+    }
 
 
-        return $this->remainingSignatures(
-            $step
-        ) === 0;
+    /**
+     * کاربرانی که امضای فعال (آزاد‌نشده) روی این مرحله دارند.
+     *
+     * @return array<int, int>
+     */
+    private function signedUserIds(
+        WorkflowInstanceStep $step
+    ): array {
+
+        return WorkflowStepClaim::query()
+            ->where(
+                'workflow_instance_step_id',
+                $step->id
+            )
+            ->whereNull(
+                'released_at'
+            )
+            ->pluck('user_id')
+            ->map(
+                fn ($id): int => (int) $id
+            )
+            ->values()
+            ->all();
     }
 }
