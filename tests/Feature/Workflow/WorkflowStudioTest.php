@@ -6,7 +6,9 @@ namespace Tests\Feature\Workflow;
 
 use App\Http\Controllers\WorkflowController;
 use App\Http\Controllers\WorkflowStepController;
+use App\Http\Middleware\EnsureActiveLoginSession;
 use App\Models\Company;
+use App\Models\Role;
 use App\Models\User;
 use App\Models\Workflow;
 use App\Models\WorkflowStep;
@@ -46,6 +48,53 @@ final class WorkflowStudioTest extends TestCase
         self::assertStringContainsString('آخرین اجراها', $html);
         self::assertStringContainsString('data-reorder-url=', $html);
         self::assertStringContainsString('تأیید مدیر مالی', $html);
+        self::assertStringContainsString('حالت تأیید نقش', $html);
+    }
+
+    public function test_step_form_persists_the_role_approval_mode_in_settings(): void
+    {
+        [$workflow, $actor] = $this->workflowWithSteps();
+
+        $role = Role::query()->create([
+            'company_id' => $workflow->company_id,
+            'name' => 'studio_role_'.strtolower(substr(uniqid('', true), -6)),
+            'display_name' => 'نقش آزمون استودیو',
+            'is_active' => true,
+            'is_system' => false,
+        ]);
+
+        $step = $workflow->steps()->where('code', 'FINANCE')->firstOrFail();
+        $step->update(['settings' => ['approval_mode' => 'single', 'custom_key' => 'keep']]);
+
+        $payload = [
+            'name' => $step->name,
+            'code' => $step->code,
+            'step_type' => 'approval',
+            'approver_type' => 'role',
+            'approver_reference_id' => $role->id,
+            'approval_mode' => 'role_queue',
+            'rejection_action' => 'terminate',
+            'due_hours' => 24,
+            'is_required' => '1',
+            'is_active' => '1',
+        ];
+
+        $this->actingAs($actor)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->put(route('workflows.steps.update', [$workflow, $step]), $payload)
+            ->assertRedirect();
+
+        self::assertSame('role_queue', $step->fresh()->settings['approval_mode']);
+
+        $payload['approval_mode'] = 'role_all';
+
+        $this->actingAs($actor)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->put(route('workflows.steps.update', [$workflow, $step]), $payload)
+            ->assertRedirect();
+
+        self::assertSame('role_all', $step->fresh()->settings['approval_mode']);
+        self::assertSame('keep', $step->fresh()->settings['custom_key']);
     }
 
     public function test_reordering_nodes_creates_a_new_workflow_version(): void

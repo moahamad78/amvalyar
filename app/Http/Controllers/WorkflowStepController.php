@@ -85,6 +85,17 @@ final class WorkflowStepController extends Controller
         }
 
 
+        $approvalMode =
+            $data['approval_mode']
+            ?? 'single';
+
+        unset($data['approval_mode']);
+
+        $data['settings'] = [
+            'approval_mode' => $approvalMode,
+        ];
+
+
         $step = DB::transaction(function () use ($workflow, $data): WorkflowStep {
             $step = WorkflowStep::query()->create($data);
             $workflow->increment('version');
@@ -219,6 +230,24 @@ final class WorkflowStepController extends Controller
             $data['approver_reference_id'] =
                 null;
         }
+
+
+        $approvalMode =
+            $data['approval_mode']
+            ?? 'single';
+
+        unset($data['approval_mode']);
+
+        $existingSettings =
+            is_array($step->settings)
+                ? $step->settings
+                : [];
+
+        $existingSettings['approval_mode'] =
+            $approvalMode;
+
+        $data['settings'] =
+            $existingSettings;
 
 
         DB::transaction(function () use ($workflow, $step, $data): void {

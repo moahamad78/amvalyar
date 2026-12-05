@@ -131,6 +131,15 @@ final class WorkflowStepRequest extends FormRequest
                 'max:8760',
             ],
 
+            'approval_mode' => [
+                'nullable',
+                Rule::in([
+                    'single',
+                    'role_queue',
+                    'role_all',
+                ]),
+            ],
+
             'description' => [
                 'nullable',
                 'string',
