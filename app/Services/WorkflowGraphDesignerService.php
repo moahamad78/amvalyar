@@ -169,6 +169,59 @@ final class WorkflowGraphDesignerService
         return in_array($to, $this->reachableFrom($from, $adjacency), true);
     }
 
+    /**
+     * کلید انتقال و برچسب یک اتصال را تغییر می‌دهد تا شاخهٔ نام‌دار ساخته
+     * شود. کلید خالی یعنی همان مسیر پیش‌فرض (default).
+     */
+    public function updateEdge(
+        Workflow $workflow,
+        int $edgeId,
+        ?string $transitionKey,
+        ?string $label
+    ): WorkflowGraphEdge {
+        $edge = $workflow->graphEdges()->find($edgeId);
+
+        if ($edge === null) {
+            throw ValidationException::withMessages([
+                'edge' => 'اتصال انتخاب‌شده پیدا نشد یا متعلق به این گردش‌کار نیست.',
+            ]);
+        }
+
+        $transitionKey = trim((string) $transitionKey);
+
+        if ($transitionKey === '') {
+            $transitionKey = 'default';
+        }
+
+        if (preg_match('/^[A-Za-z0-9_\-]{1,80}$/', $transitionKey) !== 1) {
+            throw ValidationException::withMessages([
+                'transition_key' => 'کلید شاخه باید فقط حروف انگلیسی، رقم، خط تیره یا زیرخط باشد (حداکثر ۸۰ نویسه).',
+            ]);
+        }
+
+        $duplicate = $workflow->graphEdges()
+            ->where('source_node_id', $edge->source_node_id)
+            ->where('target_node_id', $edge->target_node_id)
+            ->where('transition_key', $transitionKey)
+            ->whereKeyNot($edge->getKey())
+            ->exists();
+
+        if ($duplicate) {
+            throw ValidationException::withMessages([
+                'transition_key' => 'برای این اتصال کلید تکراری ثبت شده است؛ کلید دیگری انتخاب کنید.',
+            ]);
+        }
+
+        $label = trim((string) $label);
+
+        $edge->update([
+            'transition_key' => $transitionKey,
+            'label' => $label !== '' ? $label : null,
+        ]);
+
+        return $edge->fresh();
+    }
+
     public function removeEdge(Workflow $workflow, int $edgeId): void
     {
         $edge = $workflow->graphEdges()->find($edgeId);
@@ -263,7 +316,7 @@ final class WorkflowGraphDesignerService
         }
 
         if (collect($outgoing)->contains(fn (array $targets): bool => count($targets) > 1)) {
-            $warnings[] = 'در این بوم انشعاب وجود دارد؛ اجرا ابتدا یال default و سپس یال‌های دیگر را به ترتیب دنبال می‌کند.';
+            $warnings[] = 'در این بوم انشعاب وجود دارد؛ تأییدکننده شاخهٔ نام‌دار را در کارتابل انتخاب می‌کند و اگر انتخاب نکند، یال default و سپس بقیه به ترتیب دنبال می‌شوند.';
         }
 
         if ($workflow->designer_mode !== 'graph') {

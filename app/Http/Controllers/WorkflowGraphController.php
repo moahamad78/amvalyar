@@ -82,6 +82,46 @@ final class WorkflowGraphController extends Controller
         return response()->json(['ok' => true, 'edge_id' => $edge->id]);
     }
 
+    public function updateEdge(
+        Request $request,
+        Workflow $workflow,
+        int $edge,
+        WorkflowGraphDesignerService $designer,
+        AuditLogService $auditLogService
+    ): JsonResponse {
+        $this->ensureVisible($request->user(), $workflow);
+
+        $data = $request->validate([
+            'transition_key' => ['nullable', 'string', 'max:80'],
+            'label' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        $updated = $designer->updateEdge(
+            $workflow,
+            $edge,
+            $data['transition_key'] ?? null,
+            $data['label'] ?? null
+        );
+
+        $auditLogService->log(
+            action: 'workflow.graph.edge_updated',
+            subject: $workflow,
+            newValues: [
+                'edge_id' => $updated->id,
+                'transition_key' => $updated->transition_key,
+                'label' => $updated->label,
+            ],
+            description: 'شاخهٔ یک اتصال در بوم گردش‌کار «'.$workflow->name.'» به‌روزرسانی شد.',
+            request: $request
+        );
+
+        return response()->json([
+            'ok' => true,
+            'transition_key' => $updated->transition_key,
+            'label' => $updated->label,
+        ]);
+    }
+
     public function destroyEdge(
         Request $request,
         Workflow $workflow,

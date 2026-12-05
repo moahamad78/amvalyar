@@ -953,6 +953,16 @@ Route::post('/workflows/{workflow}/graph/edges', [
     ])
     ->name('workflows.graph.edges.connect');
 
+Route::patch('/workflows/{workflow}/graph/edges/{edge}', [
+    WorkflowGraphController::class,
+    'updateEdge',
+])
+    ->middleware([
+        EnsureActiveLoginSession::class,
+        'permission:workflows.edit',
+    ])
+    ->name('workflows.graph.edges.update');
+
 Route::delete('/workflows/{workflow}/graph/edges/{edge}', [
     WorkflowGraphController::class,
     'destroyEdge',

@@ -54,7 +54,7 @@
             <div class="graph-palette-item muted"><span class="palette-symbol condition">◇</span><span><strong>شاخه شرطی</strong><small>در مرحلهٔ اجرای گراف فعال می‌شود</small></span></div>
             <div class="graph-palette-item muted"><span class="palette-symbol notification">⌁</span><span><strong>اعلان / زمان‌بند</strong><small>در مرحلهٔ اجرای گراف فعال می‌شود</small></span></div>
             <div class="graph-palette-divider"></div>
-            <p>برای افزودن «تأیید» یا «اقدام» روی آن بزنید. برای اتصال، دایرهٔ خروجی یک گره را بزنید و سپس دایرهٔ ورودی گره مقصد را انتخاب کنید. روی خط اتصال بزنید تا حذف شود.</p>
+            <p>برای افزودن «تأیید» یا «اقدام» روی آن بزنید. برای اتصال، دایرهٔ خروجی یک گره را بزنید و سپس دایرهٔ ورودی گره مقصد را انتخاب کنید. روی خط اتصال بزنید تا شاخه (transition_key)، برچسب دکمهٔ تأیید و حذف آن را تنظیم کنید.</p>
             <p class="mb-0">شاخه، زمان‌بند و اجرای موازی پس از تکمیل موتور اجرای گراف فعال می‌شوند تا درخواست‌های جاری بی‌خطر بمانند.</p>
         </aside>
 
@@ -77,7 +77,7 @@
                         </marker>
                     </defs>
                     @foreach($graphEdges as $edge)
-                        <path class="workflow-graph-edge" data-edge-id="{{ $edge->id }}" data-source="{{ $edge->source_node_id }}" data-target="{{ $edge->target_node_id }}" data-label="{{ $edge->label }}"></path>
+                        <path class="workflow-graph-edge" data-edge-id="{{ $edge->id }}" data-source="{{ $edge->source_node_id }}" data-target="{{ $edge->target_node_id }}" data-label="{{ $edge->label }}" data-edge-label="{{ $edge->label }}" data-transition-key="{{ $edge->transition_key }}"></path>
                     @endforeach
                 </svg>
 
@@ -129,6 +129,32 @@
                     @endif
                 @endforeach
             </div>
+            @if($canEdit)
+                <div
+                    class="graph-edge-inspector d-none"
+                    id="graph-edge-inspector"
+                    style="position:absolute;inset-inline-start:14px;bottom:14px;z-index:6;width:300px"
+                >
+                    <div class="card shadow-sm">
+                        <div class="card-body p-3">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <strong class="small">تنظیم اتصال بوم</strong>
+                                <button type="button" class="btn-close" id="graph-edge-inspector-close" aria-label="بستن"></button>
+                            </div>
+                            <label class="form-label small mb-1" for="graph-edge-transition">کلید شاخه (transition_key)</label>
+                            <input id="graph-edge-transition" class="form-control form-control-sm" maxlength="80" placeholder="default">
+                            <div class="form-text mb-2">خالی یا default = مسیر اصلی؛ برای انشعاب یک کلید انگلیسی بنویسید.</div>
+                            <label class="form-label small mb-1" for="graph-edge-label">برچسب دکمهٔ تأیید</label>
+                            <input id="graph-edge-label" class="form-control form-control-sm" maxlength="120" placeholder="مثلاً ارجاع به کارشناس">
+                            <div class="d-flex gap-2 mt-3">
+                                <button type="button" class="btn btn-primary btn-sm" id="graph-edge-save">ذخیره</button>
+                                <button type="button" class="btn btn-outline-danger btn-sm" id="graph-edge-delete">حذف اتصال</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            @endif
+
             <div class="graph-minimap" aria-hidden="true"><span>نمای بوم</span><i></i></div>
         </div>
     </div>

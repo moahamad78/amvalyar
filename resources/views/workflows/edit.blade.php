@@ -69,7 +69,7 @@
 /* Ports are physical connection handles, not RTL text: input is left, output is right. */
 .graph-port-in{left:-6px;right:auto}.graph-port-out{right:-6px;left:auto}
 .workflow-graph-edges{pointer-events:auto}
-.workflow-graph-edge{pointer-events:stroke;cursor:pointer}
+.workflow-graph-edge{pointer-events:stroke;cursor:pointer}.workflow-graph-edge.selected{stroke:#38bdf8;stroke-width:3}
 .workflow-graph-node.connection-source{border-color:#fbbf24!important;box-shadow:0 0 0 4px rgba(251,191,36,.2),0 14px 31px rgba(0,0,0,.32)}
 .graph-validation{display:flex;align-items:flex-start;gap:10px;margin:12px 14px;padding:11px 13px;border:1px solid;border-radius:11px;background:rgba(15,23,42,.52)}
 .graph-validation.ready{border-color:rgba(45,212,191,.52);color:#99f6e4}.graph-validation.not-ready{border-color:rgba(251,191,36,.58);color:#fde68a}
@@ -201,11 +201,39 @@ document.addEventListener('DOMContentLoaded',()=>{
    const response=await fetch(url,{method,headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':csrf},body:body?JSON.stringify(body):null});
    if(!response.ok){const error=await response.json().catch(()=>null);throw new Error(error?.message||'تغییر اتصال ذخیره نشد.');}
  }
+ const edgeInspector=document.getElementById('graph-edge-inspector'),edgeKey=document.getElementById('graph-edge-transition'),edgeLabel=document.getElementById('graph-edge-label');
+ let selectedEdge=null;
+ function selectEdge(edge){
+   if(!edgeInspector||!edge)return;
+   edges.querySelectorAll('.workflow-graph-edge.selected').forEach(item=>item.classList.remove('selected'));
+   edge.classList.add('selected');selectedEdge=edge;
+   edgeKey.value=edge.dataset.transitionKey||'';
+   edgeLabel.value=edge.dataset.edgeLabel||'';
+   edgeInspector.classList.remove('d-none');
+ }
+ function closeEdgeInspector(){
+   edgeInspector?.classList.add('d-none');
+   selectedEdge?.classList.remove('selected');
+   selectedEdge=null;
+ }
+ edgeInspector?.addEventListener('click',event=>event.stopPropagation());
+ edgeInspector?.addEventListener('pointerdown',event=>event.stopPropagation());
+ document.getElementById('graph-edge-inspector-close')?.addEventListener('click',closeEdgeInspector);
+ document.getElementById('graph-edge-save')?.addEventListener('click',async()=>{
+   if(!selectedEdge)return;
+   try{
+     await changeEdge(`${world.dataset.edgeBaseUrl}/${selectedEdge.dataset.edgeId}`,'PATCH',{transition_key:edgeKey.value.trim(),label:edgeLabel.value.trim()});
+     window.location.reload();
+   }catch(error){alert(error.message)}
+ });
+ document.getElementById('graph-edge-delete')?.addEventListener('click',async()=>{
+   if(!selectedEdge||!window.confirm('این اتصال از نقشهٔ فرآیند حذف شود؟'))return;
+   try{await changeEdge(`${world.dataset.edgeBaseUrl}/${selectedEdge.dataset.edgeId}`,'DELETE');window.location.reload()}catch(error){alert(error.message)}
+ });
  viewport.addEventListener('click',async event=>{
    const output=event.target.closest('.graph-port-out'),input=event.target.closest('.graph-port-in'),edge=event.target.closest('.workflow-graph-edge');
    if(edge&&editable){
-     if(!window.confirm('این اتصال از نقشهٔ فرآیند حذف شود؟'))return;
-     try{await changeEdge(`${world.dataset.edgeBaseUrl}/${edge.dataset.edgeId}`,'DELETE');window.location.reload()}catch(error){alert(error.message)}
+     selectEdge(edge);
      return;
    }
    if(output&&editable){

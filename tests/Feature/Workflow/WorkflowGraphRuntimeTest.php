@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Workflow;
 
+use App\Http\Middleware\EnsureActiveLoginSession;
 use App\Models\Company;
 use App\Models\Employee;
+use App\Models\Permission;
+use App\Models\Role;
 use App\Models\User;
 use App\Models\Workflow;
 use App\Models\WorkflowGraphEdge;
@@ -13,9 +16,11 @@ use App\Models\WorkflowGraphNode;
 use App\Models\WorkflowInstance;
 use App\Models\WorkflowInstanceNode;
 use App\Models\WorkflowStep;
+use App\Services\WorkflowInstanceGraphService;
 use App\Services\WorkflowRuntimeService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 /**
@@ -133,6 +138,88 @@ final class WorkflowGraphRuntimeTest extends TestCase
     }
 
 
+    public function test_a_named_branch_chosen_in_the_approval_form_moves_along_that_edge(): void
+    {
+        [$workflow, $actor, $employee, $steps] = $this->fixture();
+
+        $start = $this->node($workflow, 'start', 'start', null);
+        $nodeA = $this->node($workflow, 'step-a', 'approval', $steps['a']->id);
+        $nodeB = $this->node($workflow, 'step-b', 'approval', $steps['b']->id);
+        $end = $this->node($workflow, 'end', 'end', null);
+
+        /*
+         * یال default مستقیم به پایان می‌رود؛ شاخهٔ نام‌دار «rework» کار را
+         * به مرحلهٔ B می‌برد. با کلید عمداً مسیر پیش‌فرض عوض می‌شود.
+         */
+
+        $this->edge($workflow, $start, $nodeA, 10);
+        $this->edge($workflow, $nodeA, $end, 20);
+        $this->edge($workflow, $nodeA, $nodeB, 30, 'rework', 'ارجاع به کارشناس');
+        $this->edge($workflow, $nodeB, $end, 40);
+
+        $instance = $this->start($workflow, $actor, $employee);
+        self::assertSame($this->stepId($instance, $steps['a']), (int) $instance->current_step_id);
+
+        $stepA = $instance->steps->firstWhere('workflow_step_id', $steps['a']->id);
+
+        self::assertSame(
+            [['key' => 'rework', 'label' => 'ارجاع به کارشناس']],
+            app(WorkflowInstanceGraphService::class)->transitionOptions($instance, $stepA)
+        );
+
+        $this->actingAs($actor)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->get(route('approvals.show', $stepA))
+            ->assertOk()
+            ->assertSee('name="transition_key"', false)
+            ->assertSee('ارجاع به کارشناس');
+
+        $this->actingAs($actor)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->post(route('approvals.act', $stepA), [
+                'action' => 'approve',
+                'transition_key' => 'rework',
+            ])
+            ->assertRedirect(route('approvals.index'));
+
+        $instance = $instance->fresh(['steps']);
+
+        self::assertSame($this->stepId($instance, $steps['b']), (int) $instance->current_step_id);
+
+        $instance = $this->approve($instance, $actor, $employee);
+
+        self::assertSame('completed', $instance->status);
+    }
+
+
+    public function test_a_branch_that_the_canvas_does_not_have_is_refused(): void
+    {
+        [$workflow, $actor, $employee, $steps] = $this->fixture();
+
+        $start = $this->node($workflow, 'start', 'start', null);
+        $nodeA = $this->node($workflow, 'step-a', 'approval', $steps['a']->id);
+        $end = $this->node($workflow, 'end', 'end', null);
+
+        $this->edge($workflow, $start, $nodeA, 10);
+        $this->edge($workflow, $nodeA, $end, 20);
+
+        $instance = $this->start($workflow, $actor, $employee);
+
+        try {
+            $this->approve($instance, $actor, $employee, 'missing');
+            self::fail('شاخهٔ ناموجود در بوم باید خطا بدهد.');
+        } catch (ValidationException $exception) {
+            self::assertArrayHasKey('transition_key', $exception->errors());
+        }
+
+        $instance = $instance->fresh(['steps']);
+        $stepA = $instance->steps->firstWhere('workflow_step_id', $steps['a']->id);
+
+        self::assertSame('pending', $stepA->status);
+        self::assertSame($this->stepId($instance, $steps['a']), (int) $instance->current_step_id);
+    }
+
+
     /**
      * @return array{0: Workflow, 1: User, 2: Employee, 3: array{a: WorkflowStep, b: WorkflowStep, c: WorkflowStep}}
      */
@@ -146,12 +233,33 @@ final class WorkflowGraphRuntimeTest extends TestCase
             'status' => 'active',
         ]);
 
+        $role = Role::create([
+            'company_id' => $company->id,
+            'name' => 'graph_role_'.strtolower($suffix),
+            'display_name' => 'نقش آزمون گراف',
+            'is_active' => true,
+            'is_system' => false,
+        ]);
+
+        foreach (['approvals.view', 'approvals.act'] as $permissionName) {
+            $permission = Permission::firstOrCreate(
+                ['name' => $permissionName],
+                [
+                    'display_name' => $permissionName,
+                    'is_active' => true,
+                ]
+            );
+
+            $role->permissions()->syncWithoutDetaching([$permission->id]);
+        }
+
         $actor = User::withoutGlobalScopes()->create([
             'company_id' => $company->id,
             'name' => 'تأییدکنندهٔ آزمون گراف '.$suffix,
             'username' => 'graph-'.strtolower($suffix),
             'email' => 'graph-'.strtolower($suffix).'@example.test',
             'password' => bcrypt('test-password'),
+            'role_id' => $role->id,
             'is_active' => true,
             'is_super_admin' => false,
         ]);
@@ -229,14 +337,17 @@ final class WorkflowGraphRuntimeTest extends TestCase
         Workflow $workflow,
         WorkflowGraphNode $source,
         WorkflowGraphNode $target,
-        int $sortOrder
+        int $sortOrder,
+        string $transitionKey = 'default',
+        ?string $label = null
     ): void {
 
         WorkflowGraphEdge::query()->create([
             'workflow_id' => $workflow->id,
             'source_node_id' => $source->id,
             'target_node_id' => $target->id,
-            'transition_key' => 'default',
+            'transition_key' => $transitionKey,
+            'label' => $label,
             'sort_order' => $sortOrder,
             'is_active' => true,
         ]);
@@ -260,13 +371,15 @@ final class WorkflowGraphRuntimeTest extends TestCase
     private function approve(
         WorkflowInstance $instance,
         User $actor,
-        Employee $employee
+        Employee $employee,
+        ?string $transitionKey = null
     ): WorkflowInstance {
 
         return app(WorkflowRuntimeService::class)->approve(
             $instance,
             $employee,
-            $actor
+            $actor,
+            transitionKey: $transitionKey
         );
     }
 }

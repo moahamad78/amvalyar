@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Models\WorkflowInstance;
 use App\Models\WorkflowInstanceStep;
 use App\Services\InventoryAssetAllocationService;
+use App\Services\WorkflowInstanceGraphService;
 use App\Services\WorkflowRuntimeService;
 use App\Services\WorkflowStepClaimService;
 use App\Services\WarehouseSpecialistGateService;
@@ -134,7 +135,8 @@ final class MyApprovalController extends Controller
 
     public function show(
         Request $request,
-        WorkflowInstanceStep $step
+        WorkflowInstanceStep $step,
+        WorkflowInstanceGraphService $instanceGraphService
     ): View {
 
         $user =
@@ -328,6 +330,13 @@ final class MyApprovalController extends Controller
         }
 
 
+        $transitionOptions =
+            $instanceGraphService->transitionOptions(
+                $step->instance,
+                $step
+            );
+
+
         return view(
             'approvals.show',
             compact(
@@ -340,7 +349,8 @@ final class MyApprovalController extends Controller
                 'warehouseAllocationMode',
                 'warehouseAvailableAssets',
                 'warehouseAllocations',
-                'requesterReceiptAllocations'
+                'requesterReceiptAllocations',
+                'transitionOptions'
             )
         );
     }
@@ -390,6 +400,14 @@ final class MyApprovalController extends Controller
                 : null;
 
 
+        $transitionKey =
+            $request->filled('transition_key')
+                ? $request->string(
+                    'transition_key'
+                )->trim()->toString()
+                : null;
+
+
         return DB::transaction(
             function () use (
                 $request,
@@ -399,7 +417,8 @@ final class MyApprovalController extends Controller
                 $employee,
                 $user,
                 $action,
-                $comment
+                $comment,
+                $transitionKey
             ): RedirectResponse {
 
                 /*
@@ -590,7 +609,10 @@ final class MyApprovalController extends Controller
                                 $user,
 
                             comment:
-                                $comment
+                                $comment,
+
+                            transitionKey:
+                                $transitionKey
                         );
 
 

@@ -1180,7 +1180,42 @@ $actionLabels = [
 
                             @else
 
-                                <div class="d-flex gap-2">
+                                @if(($transitionOptions ?? []) !== [])
+
+                                    <div class="mb-3">
+
+                                        <label class="form-label" for="transition-key">
+                                            مسیر بعد از این تأیید
+                                        </label>
+
+                                        <select
+                                            id="transition-key"
+                                            name="transition_key"
+                                            class="form-select"
+                                        >
+                                            <option value="">
+                                                مسیر پیش‌فرض بوم
+                                            </option>
+
+                                            @foreach($transitionOptions as $transition)
+
+                                                <option value="{{ $transition['key'] }}">
+                                                    {{ $transition['label'] }}
+                                                </option>
+
+                                            @endforeach
+                                        </select>
+
+                                        <div class="form-text">
+                                            شاخه‌ها از اتصال‌های نام‌دار بوم طراحی خوانده می‌شوند.
+                                        </div>
+
+                                    </div>
+
+                                @endif
+
+
+                                <div class="d-flex gap-2 flex-wrap">
 
                                     <button
                                         type="submit"

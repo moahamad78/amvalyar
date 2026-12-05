@@ -10,6 +10,7 @@ use App\Models\WorkflowInstance;
 use App\Models\WorkflowInstanceEdge;
 use App\Models\WorkflowInstanceNode;
 use App\Models\WorkflowInstanceStep;
+use Illuminate\Validation\ValidationException;
 
 /**
  * اجرای گراف‌محور، سازگار با گردش‌های خطی موجود.
@@ -296,11 +297,16 @@ final class WorkflowInstanceGraphService
      * handled=false یعنی برای این مرحله یالی ثبت نشده و موتور باید ترتیب
      * خطی را ادامه دهد.
      *
+     * transitionKey انتخاب تأییدکننده از شاخه‌های بوم است؛ فقط همان یال
+     * خروجی دنبال می‌شود و کلید ناشناخته خطا می‌دهد تا تأیید بی‌صدا به
+     * مسیر دیگری نرود.
+     *
      * @return array{handled: bool, step: ?WorkflowInstanceStep}
      */
-    public function resolveNext(
+    public function advance(
         WorkflowInstance $instance,
-        WorkflowInstanceStep $step
+        WorkflowInstanceStep $step,
+        ?string $transitionKey = null
     ): array {
 
         $currentNode = null;
@@ -330,11 +336,37 @@ final class WorkflowInstanceGraphService
             );
 
 
-        if (($edgesBySource[(int) $currentNode->id] ?? []) === []) {
+        $outgoing =
+            $edgesBySource[(int) $currentNode->id]
+            ?? [];
+
+
+        if ($outgoing === []) {
             return [
                 'handled' => false,
                 'step' => null,
             ];
+        }
+
+
+        $transitionKey =
+            $this->normalizeTransitionKey(
+                $transitionKey
+            );
+
+
+        if (
+            $transitionKey !== null
+            && !$this->hasTransition(
+                $outgoing,
+                $transitionKey
+            )
+        ) {
+
+            throw ValidationException::withMessages([
+                'transition_key' =>
+                    'شاخهٔ انتخاب‌شده در این مرحله وجود ندارد؛ صفحهٔ تأیید را دوباره باز کنید.',
+            ]);
         }
 
 
@@ -346,7 +378,8 @@ final class WorkflowInstanceGraphService
                 $this->nodesById($instance),
                 $edgesBySource,
                 $this->stepsById($instance),
-                $visited
+                $visited,
+                $transitionKey
             );
 
 
@@ -374,10 +407,168 @@ final class WorkflowInstanceGraphService
 
 
     /**
+     * شاخه‌های نام‌دار خروجی مرحله برای انتخاب در کارتابل.
+     *
+     * یال default مسیر اصلی است و در این فهرست نمی‌آید تا دکمهٔ پیش‌فرض
+     * همان رفتار قبلی را داشته باشد.
+     *
+     * @return list<array{key: string, label: string}>
+     */
+    public function transitionOptions(
+        WorkflowInstance $instance,
+        WorkflowInstanceStep $step
+    ): array {
+
+        $currentNode = null;
+
+        foreach ($this->nodesById($instance) as $node) {
+            if (
+                $node->workflow_instance_step_id !== null
+                && (int) $node->workflow_instance_step_id === (int) $step->id
+            ) {
+                $currentNode = $node;
+                break;
+            }
+        }
+
+
+        if ($currentNode === null) {
+            return [];
+        }
+
+
+        /*
+         * snapshot یال‌ها فقط کلید و ترتیب را نگه می‌دارد؛ برچسب دکمه‌ها
+         * نمایشی است و از همان اتصال بوم خوانده می‌شود و مسیر اجرا را
+         * تغییر نمی‌دهد.
+         */
+
+        $labels = [];
+
+        if ($currentNode->workflow_graph_node_id !== null) {
+
+            foreach (
+                WorkflowGraphEdge::query()
+                    ->where(
+                        'workflow_id',
+                        $instance->workflow_id
+                    )
+                    ->where(
+                        'source_node_id',
+                        $currentNode->workflow_graph_node_id
+                    )
+                    ->get()
+                as $designEdge
+            ) {
+                $designKey =
+                    $this->normalizeTransitionKey(
+                        $designEdge->transition_key
+                    );
+
+
+                if ($designKey !== null) {
+                    $labels[$designKey] =
+                        trim(
+                            (string) $designEdge->label
+                        );
+                }
+            }
+        }
+
+
+        $options = [];
+
+        foreach (
+            WorkflowInstanceEdge::query()
+                ->where(
+                    'workflow_instance_id',
+                    $instance->id
+                )
+                ->where(
+                    'source_node_id',
+                    $currentNode->id
+                )
+                ->orderBy('sort_order')
+                ->orderBy('id')
+                ->get()
+            as $edge
+        ) {
+            $key =
+                $this->normalizeTransitionKey(
+                    $edge->transition_key
+                );
+
+
+            if ($key === null || isset($options[$key])) {
+                continue;
+            }
+
+
+            $label =
+                $labels[$key]
+                ?? '';
+
+
+            $options[$key] = [
+                'key' => $key,
+                'label' => $label !== ''
+                    ? $label
+                    : $key,
+            ];
+        }
+
+
+        return array_values(
+            $options
+        );
+    }
+
+
+    /** کلید خالی یا default همان مسیر اصلی (یال پیش‌فرض) است. */
+    private function normalizeTransitionKey(
+        ?string $transitionKey
+    ): ?string {
+
+        $transitionKey =
+            trim(
+                (string) $transitionKey
+            );
+
+
+        return $transitionKey === ''
+            || $transitionKey === 'default'
+                ? null
+                : $transitionKey;
+    }
+
+
+    /** @param list<WorkflowInstanceEdge> $outgoing */
+    private function hasTransition(
+        array $outgoing,
+        string $transitionKey
+    ): bool {
+
+        foreach ($outgoing as $edge) {
+            if (
+                $this->normalizeTransitionKey(
+                    $edge->transition_key
+                ) === $transitionKey
+            ) {
+                return true;
+            }
+        }
+
+
+        return false;
+    }
+
+
+    /**
      * @param  array<int, WorkflowInstanceNode>       $nodes
      * @param  array<int, list<WorkflowInstanceEdge>> $edgesBySource
      * @param  array<int, WorkflowInstanceStep>       $stepsById
      * @param  array<int, bool>                       $visited
+     * @param  ?string                                $preferredKey
      * @return array{step: ?WorkflowInstanceStep, end: bool}
      */
     private function walk(
@@ -385,7 +576,8 @@ final class WorkflowInstanceGraphService
         array $nodes,
         array $edgesBySource,
         array $stepsById,
-        array &$visited
+        array &$visited,
+        ?string $preferredKey = null
     ): array {
 
         if (isset($visited[$nodeId])) {
@@ -407,6 +599,21 @@ final class WorkflowInstanceGraphService
         $outgoing =
             $edgesBySource[$nodeId]
             ?? [];
+
+
+        if ($preferredKey !== null) {
+            $outgoing =
+                array_values(
+                    array_filter(
+                        $outgoing,
+                        fn (WorkflowInstanceEdge $edge): bool =>
+                            $this->normalizeTransitionKey(
+                                $edge->transition_key
+                            ) === $preferredKey
+                    )
+                );
+        }
+
 
         usort(
             $outgoing,
@@ -479,6 +686,8 @@ final class WorkflowInstanceGraphService
                     $stepsById,
                     $visited
                 );
+            // شاخه فقط برای همین تصمیم انتخاب می‌شود؛ گام‌های بعدی از مسیر
+            // عادی بوم (default و سپس ترتیب یال‌ها) ادامه می‌یابند.
 
 
             if (

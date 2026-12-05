@@ -379,7 +379,8 @@ final class WorkflowRuntimeService
         WorkflowInstance $instance,
         ?Employee $actorEmployee = null,
         ?User $actorUser = null,
-        ?string $comment = null
+        ?string $comment = null,
+        ?string $transitionKey = null
     ): WorkflowInstance {
 
         return DB::transaction(
@@ -387,7 +388,8 @@ final class WorkflowRuntimeService
                 $instance,
                 $actorEmployee,
                 $actorUser,
-                $comment
+                $comment,
+                $transitionKey
             ): WorkflowInstance {
 
                 $instance =
@@ -485,7 +487,8 @@ final class WorkflowRuntimeService
                 $nextStep =
                     $this->nextStepAfter(
                         $instance,
-                        $step
+                        $step,
+                        $transitionKey
                     );
 
 
@@ -994,14 +997,16 @@ final class WorkflowRuntimeService
      */
     private function nextStepAfter(
         WorkflowInstance $instance,
-        WorkflowInstanceStep $step
+        WorkflowInstanceStep $step,
+        ?string $transitionKey = null
     ): ?WorkflowInstanceStep {
 
         $resolution =
             $this->instanceGraphService
-                ->resolveNext(
+                ->advance(
                     $instance,
-                    $step
+                    $step,
+                    $transitionKey
                 );
 
 
