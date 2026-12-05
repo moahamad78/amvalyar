@@ -24,6 +24,11 @@ final class WorkflowStepClaimService
     public const MODE_ROLE_QUEUE = 'role_queue';
     public const MODE_ROLE_ALL = 'role_all';
 
+    /**
+     * مجوزی که مسیر تأیید را باز می‌کند (routes/web.php: approvals.act).
+     */
+    public const APPROVAL_PERMISSION = 'approvals.act';
+
 
     public function isRoleQueueStep(
         WorkflowInstanceStep $step
@@ -189,6 +194,54 @@ final class WorkflowStepClaimService
 
 
     /**
+     * کاربران فعالِ یک نقش که واقعاً مجاز به تأیید هستند.
+     *
+     * عضویت در نقش به‌تنهایی یعنی تأییدکننده بودن نیست؛ مسیر تأیید با
+     * permission:approvals.act محافظت می‌شود. عضوی که این مجوز را ندارد
+     * هرگز نمی‌تواند امضا کند، پس شمردنش مرحلهٔ «همهٔ نقش» را قفل می‌کند.
+     *
+     * @return array<int, int>
+     */
+    public function roleUserIdsWithApprovalPermission(
+        int $companyId,
+        int $roleId
+    ): array {
+
+        return User::withoutGlobalScopes()
+            ->where(
+                'company_id',
+                $companyId
+            )
+            ->where(
+                'role_id',
+                $roleId
+            )
+            ->where(
+                'is_active',
+                true
+            )
+            ->with([
+                'role' => fn ($query) => $query->withoutGlobalScope(
+                    'tenant-role'
+                ),
+                'role.permissions',
+            ])
+            ->get()
+            ->filter(
+                fn (User $user): bool => $user->hasPermission(
+                    self::APPROVAL_PERMISSION
+                )
+            )
+            ->pluck('id')
+            ->map(
+                fn ($id): int => (int) $id
+            )
+            ->values()
+            ->all();
+    }
+
+
+    /**
      * @return array<int, int>
      */
     public function activeRoleUserIds(
@@ -205,24 +258,10 @@ final class WorkflowStepClaimService
         );
 
 
-        return User::withoutGlobalScopes()
-            ->where(
-                'company_id',
-                $step->instance->company_id
-            )
-            ->where(
-                'role_id',
-                $step->resolved_role_id
-            )
-            ->where(
-                'is_active',
-                true
-            )
-            ->pluck('id')
-            ->map(
-                fn ($id): int => (int) $id
-            )
-            ->all();
+        return $this->roleUserIdsWithApprovalPermission(
+            (int) $step->instance->company_id,
+            (int) $step->resolved_role_id
+        );
     }
 
 
@@ -267,6 +306,16 @@ final class WorkflowStepClaimService
     public function allRoleUsersSigned(
         WorkflowInstanceStep $step
     ): bool {
+
+        /*
+         * نقشِ بدون تأییدکنندهٔ مجاز یعنی «همه امضا کرده‌اند» نیست؛ وگرنه
+         * مرحله بی‌آنکه کسی امضا کند عبور می‌کند.
+         */
+
+        if ($this->activeRoleUserIds($step) === []) {
+            return false;
+        }
+
 
         return $this->remainingSignatures(
             $step

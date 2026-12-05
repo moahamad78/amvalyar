@@ -15,8 +15,10 @@ use App\Models\WorkflowInstance;
 use App\Models\WorkflowInstanceStep;
 use App\Models\WorkflowStep;
 use App\Services\WorkflowRuntimeService;
+use App\Services\WorkflowStepClaimService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 /**
@@ -212,6 +214,78 @@ final class WorkflowRoleQueueTest extends TestCase
             ->withoutMiddleware(EnsureActiveLoginSession::class)
             ->get(route('approvals.show', $firstStep))
             ->assertOk();
+    }
+
+
+    public function test_role_all_counts_only_members_who_can_actually_approve(): void
+    {
+        [$workflow, $requester, $requesterEmployee, $first, $second] = $this->fixture('role_all');
+
+        /*
+         * نقش مجوز تأیید را از دست می‌دهد؛ تنها عضوی که سوپرادمین است
+         * هنوز می‌تواند امضا کند. شمردن عضو بدون مجوز مرحله را برای همیشه
+         * باز نگه می‌داشت.
+         */
+
+        $first->role->permissions()->detach(
+            (int) Permission::query()->where('name', WorkflowStepClaimService::APPROVAL_PERMISSION)->value('id')
+        );
+
+        $second->update(['is_super_admin' => true]);
+
+        $first = $first->fresh();
+        $second = $second->fresh();
+
+        self::assertFalse($first->hasPermission(WorkflowStepClaimService::APPROVAL_PERMISSION));
+        self::assertTrue($second->hasPermission(WorkflowStepClaimService::APPROVAL_PERMISSION));
+
+        $instance = $this->start($workflow, $requester, $requesterEmployee);
+        $step = $instance->steps->firstOrFail();
+        $claims = app(WorkflowStepClaimService::class);
+
+        self::assertSame([(int) $second->id], $claims->activeRoleUserIds($step));
+        self::assertSame(1, $claims->remainingSignatures($step));
+        self::assertFalse($claims->allRoleUsersSigned($step));
+
+        /* عضو بدون مجوز به مسیر تأیید هم دسترسی ندارد. */
+        $this->actingAs($first)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->post(route('approvals.act', $step), ['action' => 'approve'])
+            ->assertForbidden();
+
+        /* همان یک عضو مجاز، مرحله را کامل می‌کند. */
+        $instance = app(WorkflowRuntimeService::class)->approve($instance, null, $second);
+
+        self::assertSame('approved', $step->fresh()->status);
+        self::assertSame('completed', $instance->status);
+        self::assertNull($instance->current_step_id);
+    }
+
+
+    public function test_role_all_without_any_valid_approver_does_not_start_a_locked_step(): void
+    {
+        [$workflow, $requester, $requesterEmployee, $first] = $this->fixture('role_all');
+
+        $first->role->permissions()->detach(
+            (int) Permission::query()->where('name', WorkflowStepClaimService::APPROVAL_PERMISSION)->value('id')
+        );
+
+        try {
+
+            $this->start($workflow, $requester, $requesterEmployee);
+
+            self::fail('حالت «همهٔ نقش» بدون هیچ تأییدکنندهٔ مجاز نباید شروع شود.');
+        } catch (ValidationException $exception) {
+
+            self::assertArrayHasKey('approver_reference_id', $exception->errors());
+        }
+
+        self::assertSame(
+            0,
+            WorkflowInstance::withoutGlobalScopes()
+                ->where('workflow_id', $workflow->id)
+                ->count()
+        );
     }
 
 

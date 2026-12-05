@@ -17,6 +17,12 @@ use Illuminate\Validation\ValidationException;
 
 final class WorkflowApproverResolver
 {
+    public function __construct(
+        private readonly WorkflowStepClaimService $stepClaimService
+    ) {
+    }
+
+
     /**
      * Resolve the concrete Employee/User responsible
      * for a runtime workflow step.
@@ -332,6 +338,31 @@ final class WorkflowApproverResolver
                 throw ValidationException::withMessages([
                     'approver_reference_id' =>
                         'هیچ کاربر فعال دارای این نقش در شرکت وجود ندارد.',
+                ]);
+            }
+
+
+            /*
+             * «همهٔ نقش» تنها وقتی معنا دارد که دست‌کم یک عضو واقعاً مجاز به
+             * تأیید باشد؛ اگر کسی مجوز approvals.act نداشته باشد، مرحله هرگز
+             * کامل نمی‌شود و درخواست قفل می‌ماند.
+             */
+
+            if (
+                $approvalMode === WorkflowStepClaimService::MODE_ROLE_ALL
+                &&
+                $this->stepClaimService
+                    ->roleUserIdsWithApprovalPermission(
+                        (int) $instance->company_id,
+                        (int) $role->id
+                    )
+                ===
+                []
+            ) {
+
+                throw ValidationException::withMessages([
+                    'approver_reference_id' =>
+                        'هیچ کاربر فعالِ این نقش مجوز تأیید (approvals.act) ندارد؛ حالت «همهٔ نقش» بدون تأییدکنندهٔ مجاز قابل اجرا نیست.',
                 ]);
             }
 
