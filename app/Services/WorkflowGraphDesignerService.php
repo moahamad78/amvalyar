@@ -199,16 +199,21 @@ final class WorkflowGraphDesignerService
             ]);
         }
 
+        /*
+         * کلید شاخه باید بین همهٔ خروجی‌های همان گره یکتا باشد، نه فقط بین
+         * دو سر یک یال؛ وگرنه انتخاب تأییدکننده دو یال را همزمان نشانه
+         * می‌رود و advance بر اساس sort_order یکی را برمی‌دارد.
+         */
+
         $duplicate = $workflow->graphEdges()
             ->where('source_node_id', $edge->source_node_id)
-            ->where('target_node_id', $edge->target_node_id)
             ->where('transition_key', $transitionKey)
             ->whereKeyNot($edge->getKey())
             ->exists();
 
         if ($duplicate) {
             throw ValidationException::withMessages([
-                'transition_key' => 'برای این اتصال کلید تکراری ثبت شده است؛ کلید دیگری انتخاب کنید.',
+                'transition_key' => 'این کلید شاخه از همین گره قبلاً استفاده شده است؛ یک کلید دیگر انتخاب کنید.',
             ]);
         }
 
