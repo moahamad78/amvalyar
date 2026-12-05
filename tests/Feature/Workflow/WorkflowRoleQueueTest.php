@@ -154,6 +154,67 @@ final class WorkflowRoleQueueTest extends TestCase
     }
 
 
+    public function test_returning_to_a_role_step_starts_a_fresh_round(): void
+    {
+        [$workflow, $requester, $requesterEmployee, $first, $second] = $this->fixture('role_queue');
+
+        $returningStep = WorkflowStep::withoutGlobalScopes()->create([
+            'workflow_id' => $workflow->id,
+            'name' => 'رد با بازگشت به مرحله قبل',
+            'code' => 'ROLE-RETURN',
+            'step_type' => 'approval',
+            'approver_type' => 'role',
+            'approver_reference_id' => $first->role_id,
+            'sort_order' => 20,
+            'is_required' => true,
+            'is_active' => true,
+            'rejection_action' => 'return_previous',
+            'settings' => [
+                'approval_mode' => 'role_queue',
+            ],
+        ]);
+
+        $instance = $this->start($workflow, $requester, $requesterEmployee);
+        $firstStep = $instance->steps->firstOrFail();
+
+        $runtime = app(WorkflowRuntimeService::class);
+
+        /* اولین دارندهٔ نقش کار را برمی‌دارد و تأیید می‌کند. */
+        $instance = $runtime->approve($instance, null, $first);
+
+        self::assertSame('approved', $firstStep->fresh()->status);
+        self::assertSame((int) $first->id, (int) $firstStep->fresh()->claimed_by_user_id);
+        self::assertSame(
+            (int) $instance->steps->firstWhere('workflow_step_id', $returningStep->id)->id,
+            (int) $instance->current_step_id
+        );
+
+        /* رد مرحلهٔ دوم گردش را به همان مرحلهٔ نقش برمی‌گرداند. */
+        $instance = $runtime->reject($instance, null, $second);
+        $instance->refresh();
+        $firstStep->refresh();
+
+        self::assertSame('pending', $firstStep->status);
+        self::assertSame((int) $firstStep->id, (int) $instance->current_step_id);
+        self::assertNull($firstStep->claimed_by_user_id);
+        self::assertNull($firstStep->claimed_at);
+
+        self::assertSame(
+            0,
+            \App\Models\WorkflowStepClaim::query()
+                ->where('workflow_instance_step_id', $firstStep->id)
+                ->whereNull('released_at')
+                ->count()
+        );
+
+        /* قفل آزاد شده است، پس دارندهٔ دیگر نقش هم کار را می‌بیند. */
+        $this->actingAs($second)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->get(route('approvals.show', $firstStep))
+            ->assertOk();
+    }
+
+
     /**
      * @return array{0: Workflow, 1: User, 2: Employee, 3: User, 4: User}
      */

@@ -21,7 +21,8 @@ final class WorkflowRuntimeService
         private readonly AssetMovementFinalizer $assetMovementFinalizer,
         private readonly AssetRepairWorkflowFinalizer $assetRepairWorkflowFinalizer,
         private readonly InventoryRequestWorkflowFinalizer $inventoryRequestWorkflowFinalizer,
-        private readonly WorkflowStepClaimService $stepClaimService
+        private readonly WorkflowStepClaimService $stepClaimService,
+        private readonly WorkflowInstanceGraphService $instanceGraphService
     ) {
     }
 
@@ -215,7 +216,11 @@ final class WorkflowRuntimeService
 
 
                 $firstStep =
-                    $instance->steps
+                    $this->instanceGraphService
+                        ->snapshot(
+                            $instance
+                        )
+                    ?? $instance->steps
                         ->first();
 
 
@@ -287,6 +292,16 @@ final class WorkflowRuntimeService
                     'مرحله در وضعیت قابل فعال‌سازی نیست.',
             ]);
         }
+
+
+        /*
+         * مرحله‌ای که دوباره فعال می‌شود دور تازه‌ای از تأیید است؛ قفل و
+         * امضاهای دور قبلی نباید به این دور منتقل شوند.
+         */
+
+        $this->stepClaimService->release(
+            $step
+        );
 
 
         $resolved =
@@ -468,27 +483,10 @@ final class WorkflowRuntimeService
 
 
                 $nextStep =
-                    WorkflowInstanceStep::query()
-                        ->where(
-                            'workflow_instance_id',
-                            $instance->id
-                        )
-                        ->where(
-                            'sort_order',
-                            '>',
-                            $step->sort_order
-                        )
-                        ->where(
-                            'status',
-                            'waiting'
-                        )
-                        ->orderBy(
-                            'sort_order'
-                        )
-                        ->orderBy(
-                            'id'
-                        )
-                        ->first();
+                    $this->nextStepAfter(
+                        $instance,
+                        $step
+                    );
 
 
                 if ($nextStep === null) {
@@ -987,17 +985,49 @@ final class WorkflowRuntimeService
     }
 
 
-    private function nextWaitingStep(
+    /**
+     * گام بعدی گردش‌کار.
+     *
+     * اگر نمونه snapshot گراف داشته باشد، یال‌های همان نسخه تعیین‌کننده‌اند؛
+     * در غیر این صورت (گردش قدیمی یا بوم ناقص) ترتیب خطی sort_order ادامه
+     * می‌یابد تا رفتار درخواست‌های موجود تغییر نکند.
+     */
+    private function nextStepAfter(
         WorkflowInstance $instance,
-        WorkflowInstanceStep $currentStep
+        WorkflowInstanceStep $step
     ): ?WorkflowInstanceStep {
+
+        $resolution =
+            $this->instanceGraphService
+                ->resolveNext(
+                    $instance,
+                    $step
+                );
+
+
+        if ($resolution['handled']) {
+            return $resolution['step'];
+        }
+
+
         return WorkflowInstanceStep::query()
             ->where('workflow_instance_id', $instance->id)
-            ->where('sort_order', '>', $currentStep->sort_order)
+            ->where('sort_order', '>', $step->sort_order)
             ->where('status', 'waiting')
             ->orderBy('sort_order')
             ->orderBy('id')
             ->first();
+    }
+
+
+    private function nextWaitingStep(
+        WorkflowInstance $instance,
+        WorkflowInstanceStep $currentStep
+    ): ?WorkflowInstanceStep {
+        return $this->nextStepAfter(
+            $instance,
+            $currentStep
+        );
     }
 
 

@@ -15,9 +15,9 @@ use Illuminate\Validation\ValidationException;
 /**
  * Owns the persisted visual graph for Workflow Studio.
  *
- * The old executor is deliberately kept in linear mode until graph execution
- * is introduced.  This gives existing and in-flight requests a stable path
- * while allowing the Studio to become a real, saved canvas now.
+ * Each request copies this canvas into its own snapshot, so an in-flight
+ * request keeps the route it started with.  Workflows without a usable canvas
+ * still run on their linear sort_order path.
  */
 final class WorkflowGraphDesignerService
 {
@@ -263,11 +263,11 @@ final class WorkflowGraphDesignerService
         }
 
         if (collect($outgoing)->contains(fn (array $targets): bool => count($targets) > 1)) {
-            $warnings[] = 'در این بوم انشعاب وجود دارد؛ اجرای شاخه‌ای پس از فعال‌سازی موتور اجرای گراف قابل استفاده خواهد بود.';
+            $warnings[] = 'در این بوم انشعاب وجود دارد؛ اجرا ابتدا یال default و سپس یال‌های دیگر را به ترتیب دنبال می‌کند.';
         }
 
         if ($workflow->designer_mode !== 'graph') {
-            $warnings[] = 'فعلاً درخواست‌های جدید با ترتیب خطی مراحل اجرا می‌شوند؛ این بوم طراحی را ذخیره و کنترل می‌کند.';
+            $warnings[] = 'این گردش‌کار هنوز در حالت طراحی خطی علامت خورده است؛ درخواست‌های جدید از همین بوم پیروی می‌کنند.';
         }
 
         return [

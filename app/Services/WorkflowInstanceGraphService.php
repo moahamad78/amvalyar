@@ -1,0 +1,572 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Models\WorkflowGraphEdge;
+use App\Models\WorkflowGraphNode;
+use App\Models\WorkflowInstance;
+use App\Models\WorkflowInstanceEdge;
+use App\Models\WorkflowInstanceNode;
+use App\Models\WorkflowInstanceStep;
+
+/**
+ * اجرای گراف‌محور، سازگار با گردش‌های خطی موجود.
+ *
+ * در start() نسخهٔ ثابتی از بوم طراحی داخل خود درخواست کپی می‌شود؛ بنابراین
+ * ویرایش بعدی طرح، درخواست در جریان را تغییر نمی‌دهد و تاریخچه قابل بازخوانی
+ * می‌ماند. اگر گردش‌کار هنوز بوم قابل‌اجرا ندارد (یا گره‌ای به مرحلهٔ همین
+ * نمونه وصل نیست)، handled=false برمی‌گردد و موتور همان ترتیب خطی sort_order
+ * را ادامه می‌دهد.
+ */
+final class WorkflowInstanceGraphService
+{
+    /**
+     * گراف را در نمونه کپی می‌کند و اولین مرحلهٔ قابل اجرا را برمی‌گرداند.
+     */
+    public function snapshot(
+        WorkflowInstance $instance
+    ): ?WorkflowInstanceStep {
+
+        $nodes =
+            WorkflowGraphNode::query()
+                ->where(
+                    'workflow_id',
+                    $instance->workflow_id
+                )
+                ->where(
+                    'is_active',
+                    true
+                )
+                ->orderBy('position_x')
+                ->orderBy('id')
+                ->get();
+
+
+        if ($nodes->isEmpty()) {
+            return null;
+        }
+
+
+        $startNodes =
+            $nodes
+                ->where(
+                    'node_type',
+                    'start'
+                )
+                ->values();
+
+
+        if ($startNodes->count() !== 1) {
+            return null;
+        }
+
+
+        $nodeIds =
+            $nodes
+                ->pluck('id')
+                ->map(
+                    fn (mixed $id): int => (int) $id
+                )
+                ->all();
+
+
+        $edges =
+            WorkflowGraphEdge::query()
+                ->where(
+                    'workflow_id',
+                    $instance->workflow_id
+                )
+                ->where(
+                    'is_active',
+                    true
+                )
+                ->whereIn(
+                    'source_node_id',
+                    $nodeIds
+                )
+                ->whereIn(
+                    'target_node_id',
+                    $nodeIds
+                )
+                ->orderBy('sort_order')
+                ->orderBy('id')
+                ->get();
+
+
+        if ($edges->isEmpty()) {
+            return null;
+        }
+
+
+        $instanceSteps =
+            WorkflowInstanceStep::query()
+                ->where(
+                    'workflow_instance_id',
+                    $instance->id
+                )
+                ->get();
+
+
+        if ($instanceSteps->isEmpty()) {
+            return null;
+        }
+
+
+        $stepsByWorkflowStepId = [];
+
+        foreach ($instanceSteps as $instanceStep) {
+            $stepsByWorkflowStepId[
+                (int) $instanceStep->workflow_step_id
+            ] = $instanceStep;
+        }
+
+
+        /*
+         * بوم نیمه‌کاره یا گره‌ای که مرحله‌اش در این نمونه نیست، نباید
+         * درخواست را وسط مسیر رها کند؛ در این حالت اجرای خطی معتبر است.
+         */
+
+        foreach ($nodes as $node) {
+
+            if (
+                in_array(
+                    $node->node_type,
+                    ['start', 'end'],
+                    true
+                )
+            ) {
+                continue;
+            }
+
+
+            if (
+                $node->workflow_step_id === null
+                ||
+                !isset(
+                    $stepsByWorkflowStepId[
+                        (int) $node->workflow_step_id
+                    ]
+                )
+            ) {
+                return null;
+            }
+        }
+
+
+        $sortOrder = 10;
+
+        foreach ($nodes as $node) {
+
+            WorkflowInstanceNode::query()
+                ->firstOrCreate(
+                    [
+                        'workflow_instance_id' =>
+                            $instance->id,
+
+                        'node_key' =>
+                            $node->node_key,
+                    ],
+                    [
+                        'workflow_instance_step_id' =>
+                            $node->workflow_step_id !== null
+                                ? $stepsByWorkflowStepId[
+                                    (int) $node->workflow_step_id
+                                ]->id
+                                : null,
+
+                        'workflow_graph_node_id' =>
+                            $node->id,
+
+                        'node_type' =>
+                            $node->node_type,
+
+                        'label' =>
+                            $node->label,
+
+                        'sort_order' =>
+                            $sortOrder,
+                    ]
+                );
+
+
+            $sortOrder += 10;
+        }
+
+
+        $nodeByGraphId = [];
+
+        foreach (
+            WorkflowInstanceNode::query()
+                ->where(
+                    'workflow_instance_id',
+                    $instance->id
+                )
+                ->get()
+            as $instanceNode
+        ) {
+            if ($instanceNode->workflow_graph_node_id !== null) {
+                $nodeByGraphId[
+                    (int) $instanceNode->workflow_graph_node_id
+                ] = $instanceNode;
+            }
+        }
+
+
+        foreach ($edges as $edge) {
+
+            $source =
+                $nodeByGraphId[
+                    (int) $edge->source_node_id
+                ]
+                ?? null;
+
+            $target =
+                $nodeByGraphId[
+                    (int) $edge->target_node_id
+                ]
+                ?? null;
+
+
+            if (
+                $source === null
+                || $target === null
+                || (int) $source->id === (int) $target->id
+            ) {
+                continue;
+            }
+
+
+            WorkflowInstanceEdge::query()
+                ->firstOrCreate(
+                    [
+                        'workflow_instance_id' =>
+                            $instance->id,
+
+                        'source_node_id' =>
+                            $source->id,
+
+                        'target_node_id' =>
+                            $target->id,
+
+                        'transition_key' =>
+                            $edge->transition_key ?: 'default',
+                    ],
+                    [
+                        'sort_order' =>
+                            (int) $edge->sort_order,
+                    ]
+                );
+        }
+
+
+        $startNode =
+            $nodeByGraphId[
+                (int) $startNodes->first()->id
+            ]
+            ?? null;
+
+
+        if ($startNode === null) {
+            return null;
+        }
+
+
+        $visited = [];
+
+        $result =
+            $this->walk(
+                (int) $startNode->id,
+                $this->nodesById($instance),
+                $this->edgesBySource($instance),
+                $this->stepsById($instance),
+                $visited
+            );
+
+
+        return $result['step'];
+    }
+
+
+    /**
+     * گام بعدی از روی snapshot همین درخواست.
+     *
+     * handled=true و step=null یعنی مسیر به گره پایان رسید و گردش کامل است.
+     * handled=false یعنی برای این مرحله یالی ثبت نشده و موتور باید ترتیب
+     * خطی را ادامه دهد.
+     *
+     * @return array{handled: bool, step: ?WorkflowInstanceStep}
+     */
+    public function resolveNext(
+        WorkflowInstance $instance,
+        WorkflowInstanceStep $step
+    ): array {
+
+        $currentNode = null;
+
+        foreach ($this->nodesById($instance) as $node) {
+            if (
+                $node->workflow_instance_step_id !== null
+                && (int) $node->workflow_instance_step_id === (int) $step->id
+            ) {
+                $currentNode = $node;
+                break;
+            }
+        }
+
+
+        if ($currentNode === null) {
+            return [
+                'handled' => false,
+                'step' => null,
+            ];
+        }
+
+
+        $edgesBySource =
+            $this->edgesBySource(
+                $instance
+            );
+
+
+        if (($edgesBySource[(int) $currentNode->id] ?? []) === []) {
+            return [
+                'handled' => false,
+                'step' => null,
+            ];
+        }
+
+
+        $visited = [];
+
+        $result =
+            $this->walk(
+                (int) $currentNode->id,
+                $this->nodesById($instance),
+                $edgesBySource,
+                $this->stepsById($instance),
+                $visited
+            );
+
+
+        if ($result['end']) {
+            return [
+                'handled' => true,
+                'step' => null,
+            ];
+        }
+
+
+        if ($result['step'] !== null) {
+            return [
+                'handled' => true,
+                'step' => $result['step'],
+            ];
+        }
+
+
+        return [
+            'handled' => false,
+            'step' => null,
+        ];
+    }
+
+
+    /**
+     * @param  array<int, WorkflowInstanceNode>       $nodes
+     * @param  array<int, list<WorkflowInstanceEdge>> $edgesBySource
+     * @param  array<int, WorkflowInstanceStep>       $stepsById
+     * @param  array<int, bool>                       $visited
+     * @return array{step: ?WorkflowInstanceStep, end: bool}
+     */
+    private function walk(
+        int $nodeId,
+        array $nodes,
+        array $edgesBySource,
+        array $stepsById,
+        array &$visited
+    ): array {
+
+        if (isset($visited[$nodeId])) {
+            return [
+                'step' => null,
+                'end' => false,
+            ];
+        }
+
+
+        $visited[$nodeId] = true;
+
+
+        /*
+         * یال default مسیر اصلی است؛ یال‌های دیگر (انشعاب‌های نام‌دار) بعد
+         * از آن و به ترتیب sort_order پیمایش می‌شوند.
+         */
+
+        $outgoing =
+            $edgesBySource[$nodeId]
+            ?? [];
+
+        usort(
+            $outgoing,
+            fn (
+                WorkflowInstanceEdge $first,
+                WorkflowInstanceEdge $second
+            ): int =>
+                [
+                    $first->transition_key === 'default' ? 0 : 1,
+                    (int) $first->sort_order,
+                    (int) $first->id,
+                ]
+                <=>
+                [
+                    $second->transition_key === 'default' ? 0 : 1,
+                    (int) $second->sort_order,
+                    (int) $second->id,
+                ]
+        );
+
+
+        foreach ($outgoing as $edge) {
+
+            $target =
+                $nodes[
+                    (int) $edge->target_node_id
+                ]
+                ?? null;
+
+
+            if ($target === null) {
+                continue;
+            }
+
+
+            if ($target->workflow_instance_step_id !== null) {
+
+                $targetStep =
+                    $stepsById[
+                        (int) $target->workflow_instance_step_id
+                    ]
+                    ?? null;
+
+
+                if (
+                    $targetStep !== null
+                    && $targetStep->status === 'waiting'
+                ) {
+                    return [
+                        'step' => $targetStep,
+                        'end' => false,
+                    ];
+                }
+            } elseif ($target->node_type === 'end') {
+
+                return [
+                    'step' => null,
+                    'end' => true,
+                ];
+            }
+
+
+            /* مرحلهٔ انجام‌شده یا گره میانی: ادامهٔ همان مسیر. */
+
+            $deeper =
+                $this->walk(
+                    (int) $target->id,
+                    $nodes,
+                    $edgesBySource,
+                    $stepsById,
+                    $visited
+                );
+
+
+            if (
+                $deeper['step'] !== null
+                || $deeper['end']
+            ) {
+                return $deeper;
+            }
+        }
+
+
+        return [
+            'step' => null,
+            'end' => false,
+        ];
+    }
+
+
+    /** @return array<int, WorkflowInstanceNode> */
+    private function nodesById(
+        WorkflowInstance $instance
+    ): array {
+
+        $nodes = [];
+
+        foreach (
+            WorkflowInstanceNode::query()
+                ->where(
+                    'workflow_instance_id',
+                    $instance->id
+                )
+                ->get()
+            as $node
+        ) {
+            $nodes[(int) $node->id] = $node;
+        }
+
+
+        return $nodes;
+    }
+
+
+    /** @return array<int, list<WorkflowInstanceEdge>> */
+    private function edgesBySource(
+        WorkflowInstance $instance
+    ): array {
+
+        $edges = [];
+
+        foreach (
+            WorkflowInstanceEdge::query()
+                ->where(
+                    'workflow_instance_id',
+                    $instance->id
+                )
+                ->orderBy('sort_order')
+                ->orderBy('id')
+                ->get()
+            as $edge
+        ) {
+            $edges[(int) $edge->source_node_id][] = $edge;
+        }
+
+
+        return $edges;
+    }
+
+
+    /** @return array<int, WorkflowInstanceStep> */
+    private function stepsById(
+        WorkflowInstance $instance
+    ): array {
+
+        $steps = [];
+
+        foreach (
+            WorkflowInstanceStep::query()
+                ->where(
+                    'workflow_instance_id',
+                    $instance->id
+                )
+                ->get()
+            as $step
+        ) {
+            $steps[(int) $step->id] = $step;
+        }
+
+
+        return $steps;
+    }
+}

@@ -1,0 +1,272 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Workflow;
+
+use App\Models\Company;
+use App\Models\Employee;
+use App\Models\User;
+use App\Models\Workflow;
+use App\Models\WorkflowGraphEdge;
+use App\Models\WorkflowGraphNode;
+use App\Models\WorkflowInstance;
+use App\Models\WorkflowInstanceNode;
+use App\Models\WorkflowStep;
+use App\Services\WorkflowRuntimeService;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+/**
+ * گردش‌کار قبل از این تغییر فقط sort_order را دنبال می‌کرد. حالا هر درخواست
+ * یک snapshot از بوم طراحی می‌گیرد و گام بعدی از یال‌های همان snapshot
+ * خوانده می‌شود؛ اگر بومی وجود نداشته باشد، ترتیب خطی قبلی حفظ می‌شود.
+ */
+final class WorkflowGraphRuntimeTest extends TestCase
+{
+    use DatabaseTransactions;
+
+
+    public function test_start_copies_the_designer_graph_and_follows_its_edges(): void
+    {
+        [$workflow, $actor, $employee, $steps] = $this->fixture();
+
+        $start = $this->node($workflow, 'start', 'start', null);
+        $nodeA = $this->node($workflow, 'step-a', 'approval', $steps['a']->id);
+        $nodeB = $this->node($workflow, 'step-b', 'approval', $steps['b']->id);
+        $end = $this->node($workflow, 'end', 'end', null);
+
+        /*
+         * ترتیب گراف عمداً با sort_order مخالف است: B (ترتیب ۲۰) قبل از
+         * A (ترتیب ۱۰) اجرا می‌شود تا ثابت شود گراف مرجع است، نه ستون ترتیب.
+         */
+        $this->edge($workflow, $start, $nodeB, 10);
+        $this->edge($workflow, $nodeB, $nodeA, 20);
+        $this->edge($workflow, $nodeA, $end, 30);
+
+        $instance = $this->start($workflow, $actor, $employee);
+
+        self::assertSame($this->stepId($instance, $steps['b']), (int) $instance->current_step_id);
+        self::assertSame(
+            4,
+            WorkflowInstanceNode::query()
+                ->where('workflow_instance_id', $instance->id)
+                ->count()
+        );
+
+        $instanceNodeB = WorkflowInstanceNode::query()
+            ->where('workflow_instance_id', $instance->id)
+            ->where('workflow_graph_node_id', $nodeB->id)
+            ->firstOrFail();
+
+        $stepB = $instance->steps->firstWhere('workflow_step_id', $steps['b']->id);
+
+        self::assertSame((int) $stepB->id, (int) $instanceNodeB->workflow_instance_step_id);
+
+        $instance = $this->approve($instance, $actor, $employee);
+
+        self::assertSame($this->stepId($instance, $steps['a']), (int) $instance->current_step_id);
+
+        $instance = $this->approve($instance, $actor, $employee);
+
+        self::assertSame('completed', $instance->status);
+        self::assertNull($instance->current_step_id);
+        self::assertSame(
+            'waiting',
+            $instance->fresh()->steps->firstWhere('workflow_step_id', $steps['c']->id)->status
+        );
+    }
+
+
+    public function test_a_workflow_without_a_saved_graph_keeps_the_linear_order(): void
+    {
+        [$workflow, $actor, $employee, $steps] = $this->fixture();
+
+        $instance = $this->start($workflow, $actor, $employee);
+
+        self::assertSame(
+            0,
+            WorkflowInstanceNode::query()
+                ->where('workflow_instance_id', $instance->id)
+                ->count()
+        );
+        self::assertSame($this->stepId($instance, $steps['a']), (int) $instance->current_step_id);
+
+        $instance = $this->approve($instance, $actor, $employee);
+        self::assertSame($this->stepId($instance, $steps['b']), (int) $instance->current_step_id);
+
+        $instance = $this->approve($instance, $actor, $employee);
+        self::assertSame($this->stepId($instance, $steps['c']), (int) $instance->current_step_id);
+
+        $instance = $this->approve($instance, $actor, $employee);
+        self::assertSame('completed', $instance->status);
+    }
+
+
+    public function test_the_snapshot_is_not_affected_by_later_canvas_edits(): void
+    {
+        [$workflow, $actor, $employee, $steps] = $this->fixture();
+
+        $start = $this->node($workflow, 'start', 'start', null);
+        $nodeA = $this->node($workflow, 'step-a', 'approval', $steps['a']->id);
+        $end = $this->node($workflow, 'end', 'end', null);
+
+        $this->edge($workflow, $start, $nodeA, 10);
+        $this->edge($workflow, $nodeA, $end, 20);
+
+        $instance = $this->start($workflow, $actor, $employee);
+        self::assertSame($this->stepId($instance, $steps['a']), (int) $instance->current_step_id);
+
+        /* طراح پس از شروع درخواست، کل بوم را پاک می‌کند. */
+        WorkflowGraphEdge::query()
+            ->where('workflow_id', $workflow->id)
+            ->delete();
+        WorkflowGraphNode::query()
+            ->where('workflow_id', $workflow->id)
+            ->delete();
+
+        $instance = $this->approve($instance, $actor, $employee);
+
+        self::assertSame('completed', $instance->status);
+        self::assertNull($instance->current_step_id);
+    }
+
+
+    /**
+     * @return array{0: Workflow, 1: User, 2: Employee, 3: array{a: WorkflowStep, b: WorkflowStep, c: WorkflowStep}}
+     */
+    private function fixture(): array
+    {
+        $suffix = Str::upper(Str::random(8));
+
+        $company = Company::withoutGlobalScopes()->create([
+            'name' => 'شرکت آزمون گراف '.$suffix,
+            'code' => 'GRAPH-'.$suffix,
+            'status' => 'active',
+        ]);
+
+        $actor = User::withoutGlobalScopes()->create([
+            'company_id' => $company->id,
+            'name' => 'تأییدکنندهٔ آزمون گراف '.$suffix,
+            'username' => 'graph-'.strtolower($suffix),
+            'email' => 'graph-'.strtolower($suffix).'@example.test',
+            'password' => bcrypt('test-password'),
+            'is_active' => true,
+            'is_super_admin' => false,
+        ]);
+
+        $employee = Employee::withoutGlobalScopes()->create([
+            'company_id' => $company->id,
+            'user_id' => $actor->id,
+            'personnel_code' => 'GRAPH-'.$suffix,
+            'display_name' => 'تأییدکنندهٔ آزمون گراف',
+            'is_active' => true,
+        ]);
+
+        $workflow = Workflow::withoutGlobalScopes()->create([
+            'company_id' => $company->id,
+            'name' => 'گردش آزمون گراف '.$suffix,
+            'code' => 'GRAPH-WF-'.$suffix,
+            'process_type' => 'custom',
+            'is_active' => true,
+            'is_default' => false,
+            'version' => 1,
+        ]);
+
+        $steps = [];
+
+        foreach (['a' => 10, 'b' => 20, 'c' => 30] as $key => $sortOrder) {
+            $steps[$key] = WorkflowStep::withoutGlobalScopes()->create([
+                'workflow_id' => $workflow->id,
+                'name' => 'مرحله '.strtoupper($key),
+                'code' => 'GRAPH-'.strtoupper($key),
+                'step_type' => 'approval',
+                'approver_type' => 'employee',
+                'approver_reference_id' => $employee->id,
+                'sort_order' => $sortOrder,
+                'is_required' => true,
+                'is_active' => true,
+                'rejection_action' => 'terminate',
+            ]);
+        }
+
+        return [$workflow->fresh(), $actor, $employee, $steps];
+    }
+
+
+    private function stepId(
+        WorkflowInstance $instance,
+        WorkflowStep $step
+    ): int {
+
+        return (int) $instance->steps
+            ->firstWhere('workflow_step_id', $step->id)
+            ->id;
+    }
+
+
+    private function node(        Workflow $workflow,
+        string $key,
+        string $type,
+        ?int $stepId
+    ): WorkflowGraphNode {
+
+        return WorkflowGraphNode::query()->create([
+            'workflow_id' => $workflow->id,
+            'workflow_step_id' => $stepId,
+            'node_key' => $key,
+            'node_type' => $type,
+            'label' => $key,
+            'position_x' => 100,
+            'position_y' => 100,
+            'is_active' => true,
+        ]);
+    }
+
+
+    private function edge(
+        Workflow $workflow,
+        WorkflowGraphNode $source,
+        WorkflowGraphNode $target,
+        int $sortOrder
+    ): void {
+
+        WorkflowGraphEdge::query()->create([
+            'workflow_id' => $workflow->id,
+            'source_node_id' => $source->id,
+            'target_node_id' => $target->id,
+            'transition_key' => 'default',
+            'sort_order' => $sortOrder,
+            'is_active' => true,
+        ]);
+    }
+
+
+    private function start(
+        Workflow $workflow,
+        User $actor,
+        Employee $employee
+    ): WorkflowInstance {
+
+        return app(WorkflowRuntimeService::class)->start(
+            $workflow,
+            $employee,
+            $actor
+        );
+    }
+
+
+    private function approve(
+        WorkflowInstance $instance,
+        User $actor,
+        Employee $employee
+    ): WorkflowInstance {
+
+        return app(WorkflowRuntimeService::class)->approve(
+            $instance,
+            $employee,
+            $actor
+        );
+    }
+}

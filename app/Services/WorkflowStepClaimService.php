@@ -92,6 +92,63 @@ final class WorkflowStepClaimService
     }
 
 
+    /**
+     * آزادسازی قفل و امضاهای مرحله.
+     *
+     * وقتی مرحله‌ای پس از رد شدن یا بازگشت دوباره فعال می‌شود، دور تازه‌ای از
+     * تأیید شروع می‌شود. اگر قفل و امضاهای دور قبلی باقی بمانند، صف نقش برای
+     * سایر دارندگان قفل می‌ماند و مرحلهٔ چندامضایی بدون امضای همه عبور می‌کند.
+     */
+    public function release(
+        WorkflowInstanceStep $step
+    ): void {
+
+        $hasActiveClaims =
+            WorkflowStepClaim::query()
+                ->where(
+                    'workflow_instance_step_id',
+                    $step->id
+                )
+                ->whereNull(
+                    'released_at'
+                )
+                ->exists();
+
+
+        if (
+            !$hasActiveClaims
+            && $step->claimed_by_user_id === null
+            && $step->claimed_at === null
+        ) {
+            return;
+        }
+
+
+        WorkflowStepClaim::query()
+            ->where(
+                'workflow_instance_step_id',
+                $step->id
+            )
+            ->whereNull(
+                'released_at'
+            )
+            ->update([
+                'released_at' => now(),
+            ]);
+
+
+        if (
+            $step->claimed_by_user_id !== null
+            || $step->claimed_at !== null
+        ) {
+            $step->update([
+                'claimed_by_user_id' => null,
+                'claimed_at' => null,
+            ]);
+        }
+    }
+
+
     public function recordSignature(
         WorkflowInstanceStep $step,
         User $user
