@@ -150,6 +150,9 @@ document.addEventListener('DOMContentLoaded',()=>{
  const nodeById=id=>world.querySelector(`[data-graph-node-id="${id}"]`);
  const pointFor=(node,side)=>({x:node.offsetLeft+(side==='out'?node.offsetWidth:0),y:node.offsetTop+(node.offsetHeight/2)});
  function paint(){
+   /* بوم در نمای فهرست پنهان است و offsetLeft همهٔ گره‌ها صفر می‌شود؛ تا
+      نمای بصری فعال نشود رسم انجام نمی‌شود. */
+   if(!world.offsetParent)return;
    world.style.transform=`translate(${state.x}px, ${state.y}px) scale(${state.zoom})`;
    document.getElementById('graph-zoom-reset').textContent=`${Math.round(state.zoom*100)}٪`;
    edges.querySelectorAll('path[data-source]').forEach(path=>{
@@ -173,6 +176,9 @@ document.addEventListener('DOMContentLoaded',()=>{
  function queueSave(){clearTimeout(saveTimer);saveTimer=setTimeout(persist,400)}
  function worldPoint(event){const rect=viewport.getBoundingClientRect();return{x:(event.clientX-rect.left-state.x)/state.zoom,y:(event.clientY-rect.top-state.y)/state.zoom}}
  viewport.addEventListener('pointerdown',event=>{
+   /* capture اشاره‌گر روی viewport هدف رویداد click را عوض می‌کند، پس انتخاب یال
+      همان‌جا و پیش از capture انجام می‌شود. */
+   if(editable){const clickedEdge=event.target.closest('.workflow-graph-edge');if(clickedEdge){selectEdge(clickedEdge);return;}}
    const node=event.target.closest('.workflow-graph-node');
    if(node&&editable){const point=worldPoint(event);gesture={kind:'node',node,offsetX:point.x-node.offsetLeft,offsetY:point.y-node.offsetTop};}
    else gesture={kind:'pan',originX:state.x,originY:state.y,clientX:event.clientX,clientY:event.clientY};
@@ -249,6 +255,7 @@ document.addEventListener('DOMContentLoaded',()=>{
      finally{world.querySelectorAll('.connection-source').forEach(node=>node.classList.remove('connection-source'));connectionFrom=null;}
    }
  });
+ document.querySelectorAll('.view-switch[data-view="canvas"]').forEach(button=>button.addEventListener('click',()=>requestAnimationFrame(paint)));
  window.addEventListener('resize',paint);requestAnimationFrame(paint);
 });
 </script>
