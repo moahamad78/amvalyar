@@ -54,7 +54,7 @@
             <div class="graph-palette-item muted"><span class="palette-symbol condition">◇</span><span><strong>شاخه شرطی</strong><small>در مرحلهٔ اجرای گراف فعال می‌شود</small></span></div>
             <div class="graph-palette-item muted"><span class="palette-symbol notification">⌁</span><span><strong>اعلان / زمان‌بند</strong><small>در مرحلهٔ اجرای گراف فعال می‌شود</small></span></div>
             <div class="graph-palette-divider"></div>
-            <p>برای افزودن «تأیید» یا «اقدام» روی آن بزنید. برای اتصال، دایرهٔ خروجی یک گره را بزنید و سپس دایرهٔ ورودی گره مقصد را انتخاب کنید. روی خط اتصال بزنید تا شاخه (transition_key)، برچسب دکمهٔ تأیید و حذف آن را تنظیم کنید.</p>
+            <p>برای افزودن «تأیید» یا «اقدام» روی آن بزنید. برای اتصال، دایرهٔ خروجی یک گره را بزنید و سپس دایرهٔ ورودی گره مقصد را انتخاب کنید. روی خط اتصال بزنید تا شاخه (transition_key)، برچسب دکمهٔ تأیید، شرط عبور خودکار و حذف آن را تنظیم کنید.</p>
             <p class="mb-0">شاخه، زمان‌بند و اجرای موازی پس از تکمیل موتور اجرای گراف فعال می‌شوند تا درخواست‌های جاری بی‌خطر بمانند.</p>
         </aside>
 
@@ -77,7 +77,7 @@
                         </marker>
                     </defs>
                     @foreach($graphEdges as $edge)
-                        <path class="workflow-graph-edge" data-edge-id="{{ $edge->id }}" data-source="{{ $edge->source_node_id }}" data-target="{{ $edge->target_node_id }}" data-label="{{ $edge->label }}" data-edge-label="{{ $edge->label }}" data-transition-key="{{ $edge->transition_key }}"></path>
+                        <path class="workflow-graph-edge" data-edge-id="{{ $edge->id }}" data-source="{{ $edge->source_node_id }}" data-target="{{ $edge->target_node_id }}" data-label="{{ $edge->label }}" data-edge-label="{{ $edge->label }}" data-transition-key="{{ $edge->transition_key }}" data-conditions="{{ $edge->conditions ? json_encode($edge->conditions, JSON_UNESCAPED_UNICODE) : '' }}"></path>
                     @endforeach
                 </svg>
 
@@ -146,6 +146,30 @@
                             <div class="form-text mb-2">خالی یا default = مسیر اصلی؛ برای انشعاب یک کلید انگلیسی بنویسید.</div>
                             <label class="form-label small mb-1" for="graph-edge-label">برچسب دکمهٔ تأیید</label>
                             <input id="graph-edge-label" class="form-control form-control-sm" maxlength="120" placeholder="مثلاً ارجاع به کارشناس">
+                            <hr class="my-3">
+                            <div class="form-text mb-1">شرط عبور خودکار (اختیاری)</div>
+                            <label class="form-label small mb-1" for="graph-edge-condition-field">فیلد context</label>
+                            <input id="graph-edge-condition-field" class="form-control form-control-sm" maxlength="120" placeholder="مثلاً amount">
+                            <div class="row g-2 mt-1">
+                                <div class="col-6">
+                                    <label class="form-label small mb-1" for="graph-edge-condition-operator">عملگر</label>
+                                    <select id="graph-edge-condition-operator" class="form-select form-select-sm">
+                                        <option value="equals">برابر</option>
+                                        <option value="not_equals">نابرابر</option>
+                                        <option value="greater_than">بزرگ‌تر از</option>
+                                        <option value="greater_than_or_equal">بزرگ‌تر یا برابر</option>
+                                        <option value="less_than">کوچک‌تر از</option>
+                                        <option value="less_than_or_equal">کوچک‌تر یا برابر</option>
+                                        <option value="exists">مقدار دارد</option>
+                                        <option value="empty">خالی است</option>
+                                    </select>
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label small mb-1" for="graph-edge-condition-value">مقدار</label>
+                                    <input id="graph-edge-condition-value" class="form-control form-control-sm" maxlength="120">
+                                </div>
+                            </div>
+                            <div class="form-text mb-2">اگر شرط با context درخواست بخواند، این شاخه بدون انتخاب دستی انتخاب می‌شود. خالی‌گذاشتن «فیلد context» شرط را پاک می‌کند.</div>
                             <div class="d-flex gap-2 mt-3">
                                 <button type="button" class="btn btn-primary btn-sm" id="graph-edge-save">ذخیره</button>
                                 <button type="button" class="btn btn-outline-danger btn-sm" id="graph-edge-delete">حذف اتصال</button>

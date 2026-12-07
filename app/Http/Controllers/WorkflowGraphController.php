@@ -7,9 +7,11 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Models\Workflow;
 use App\Services\AuditLogService;
+use App\Services\WorkflowConditionEvaluator;
 use App\Services\WorkflowGraphDesignerService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 final class WorkflowGraphController extends Controller
 {
@@ -94,13 +96,18 @@ final class WorkflowGraphController extends Controller
         $data = $request->validate([
             'transition_key' => ['nullable', 'string', 'max:80'],
             'label' => ['nullable', 'string', 'max:120'],
+            'conditions' => ['nullable', 'array'],
+            'conditions.field' => ['nullable', 'string', 'max:120'],
+            'conditions.operator' => ['nullable', 'string', Rule::in(WorkflowConditionEvaluator::OPERATORS)],
+            'conditions.value' => ['nullable'],
         ]);
 
         $updated = $designer->updateEdge(
             $workflow,
             $edge,
             $data['transition_key'] ?? null,
-            $data['label'] ?? null
+            $data['label'] ?? null,
+            $data['conditions'] ?? null
         );
 
         $auditLogService->log(
@@ -110,6 +117,7 @@ final class WorkflowGraphController extends Controller
                 'edge_id' => $updated->id,
                 'transition_key' => $updated->transition_key,
                 'label' => $updated->label,
+                'conditions' => $updated->conditions,
             ],
             description: 'شاخهٔ یک اتصال در بوم گردش‌کار «'.$workflow->name.'» به‌روزرسانی شد.',
             request: $request
@@ -119,6 +127,7 @@ final class WorkflowGraphController extends Controller
             'ok' => true,
             'transition_key' => $updated->transition_key,
             'label' => $updated->label,
+            'conditions' => $updated->conditions,
         ]);
     }
 

@@ -170,14 +170,16 @@ final class WorkflowGraphDesignerService
     }
 
     /**
-     * کلید انتقال و برچسب یک اتصال را تغییر می‌دهد تا شاخهٔ نام‌دار ساخته
-     * شود. کلید خالی یعنی همان مسیر پیش‌فرض (default).
+     * کلید انتقال، برچسب و شرط یک اتصال را تغییر می‌دهد تا شاخهٔ نام‌دار ساخته
+     * شود. کلید خالی یعنی همان مسیر پیش‌فرض (default) و فیلد شرط خالی یعنی
+     * بدون شرط (فقط انتخاب دستی).
      */
     public function updateEdge(
         Workflow $workflow,
         int $edgeId,
         ?string $transitionKey,
-        ?string $label
+        ?string $label,
+        ?array $conditions = null
     ): WorkflowGraphEdge {
         $edge = $workflow->graphEdges()->find($edgeId);
 
@@ -222,9 +224,54 @@ final class WorkflowGraphDesignerService
         $edge->update([
             'transition_key' => $transitionKey,
             'label' => $label !== '' ? $label : null,
+            'conditions' => $this->normalizeConditions($conditions),
         ]);
 
         return $edge->fresh();
+    }
+
+    /**
+     * شرط فرم بوم را به شکل استاندارد {field, operator, value} درمی‌آورد.
+     * فیلد خالی یعنی «بدون شرط» و عملگر خالی همان equals است.
+     *
+     * @param array<string, mixed>|null $conditions
+     * @return array{field: string, operator: string, value: mixed}|null
+     */
+    private function normalizeConditions(?array $conditions): ?array
+    {
+        if ($conditions === null) {
+            return null;
+        }
+
+        $field = trim((string) ($conditions['field'] ?? ''));
+
+        if ($field === '') {
+            return null;
+        }
+
+        $operator = trim((string) ($conditions['operator'] ?? ''));
+
+        if ($operator === '') {
+            $operator = 'equals';
+        }
+
+        if (!in_array($operator, WorkflowConditionEvaluator::OPERATORS, true)) {
+            throw ValidationException::withMessages([
+                'conditions.operator' => 'عملگر شرط پشتیبانی نمی‌شود.',
+            ]);
+        }
+
+        $value = $conditions['value'] ?? null;
+
+        if (is_string($value)) {
+            $value = trim($value);
+        }
+
+        return [
+            'field' => $field,
+            'operator' => $operator,
+            'value' => $value,
+        ];
     }
 
     public function removeEdge(Workflow $workflow, int $edgeId): void

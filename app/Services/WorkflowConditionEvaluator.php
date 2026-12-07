@@ -15,6 +15,22 @@ namespace App\Services;
 final class WorkflowConditionEvaluator
 {
     /**
+     * عملگرهایی که هم ارزیاب و هم فرم «تنظیم اتصال بوم» می‌شناسند.
+     *
+     * @var list<string>
+     */
+    public const OPERATORS = [
+        'equals',
+        'not_equals',
+        'exists',
+        'empty',
+        'greater_than',
+        'greater_than_or_equal',
+        'less_than',
+        'less_than_or_equal',
+        'in',
+    ];
+    /**
      * @param array<string, mixed> $context
      */
     public function matches(

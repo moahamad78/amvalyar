@@ -169,6 +169,136 @@ final class WorkflowGraphEdgeEndpointTest extends TestCase
 
 
     /**
+     * شرط یال باید از همین فرم بوم ذخیره شود؛ پیش از این فقط با JSON مستقیم
+     * در دیتابیس قابل تعریف بود و استودیو راهی برای نوشتنش نداشت.
+     */
+    public function test_edge_conditions_are_saved_and_cleared_through_the_endpoint(): void
+    {
+        [$workflow, $actor, $employee, $steps] = $this->fixture();
+
+        $nodeA = $this->node($workflow, 'step-a', $steps['a']->id);
+        $nodeB = $this->node($workflow, 'step-b', $steps['b']->id);
+
+        $edge = $this->connect($workflow, $nodeA, $nodeB);
+
+        $this->actingAs($actor)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->patchJson(
+                route('workflows.graph.edges.update', [$workflow, $edge->id]),
+                [
+                    'transition_key' => 'big_amount',
+                    'conditions' => [
+                        'field' => 'amount',
+                        'operator' => 'greater_than',
+                        'value' => '1000',
+                    ],
+                ]
+            )
+            ->assertOk()
+            ->assertJsonPath('conditions.field', 'amount')
+            ->assertJsonPath('conditions.operator', 'greater_than')
+            ->assertJsonPath('conditions.value', '1000');
+
+        self::assertSame(
+            ['field' => 'amount', 'operator' => 'greater_than', 'value' => '1000'],
+            $edge->fresh()->conditions
+        );
+
+        /* خالی‌گذاشتن فیلد شرط در همان فرم، یال را دوباره بدون شرط می‌کند. */
+        $this->actingAs($actor)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->patchJson(
+                route('workflows.graph.edges.update', [$workflow, $edge->id]),
+                [
+                    'transition_key' => 'big_amount',
+                    'conditions' => ['field' => '', 'operator' => 'equals', 'value' => ''],
+                ]
+            )
+            ->assertOk();
+
+        self::assertNull($edge->fresh()->conditions);
+        self::assertSame('big_amount', $edge->fresh()->transition_key);
+    }
+
+
+    public function test_an_unknown_condition_operator_is_refused(): void
+    {
+        [$workflow, $actor, $employee, $steps] = $this->fixture();
+
+        $nodeA = $this->node($workflow, 'step-a', $steps['a']->id);
+        $nodeB = $this->node($workflow, 'step-b', $steps['b']->id);
+
+        $edge = $this->connect($workflow, $nodeA, $nodeB);
+
+        $this->actingAs($actor)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->patchJson(
+                route('workflows.graph.edges.update', [$workflow, $edge->id]),
+                [
+                    'transition_key' => 'big_amount',
+                    'conditions' => ['field' => 'amount', 'operator' => 'like', 'value' => 'x'],
+                ]
+            )
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('conditions.operator');
+
+        self::assertNull($edge->fresh()->conditions);
+    }
+
+
+    /**
+     * شرطی که از پنل بوم ذخیره می‌شود باید همان مسیر خودکار را تعیین کند؛
+     * تست فقط تا ذخیره نمی‌رود و نتیجه را در پیمایش درخواست می‌بیند.
+     */
+    public function test_a_condition_saved_from_the_canvas_drives_the_automatic_branch(): void
+    {
+        [$workflow, $actor, $employee, $steps] = $this->fixture();
+
+        $start = $this->node($workflow, 'start', null, 'start');
+        $nodeA = $this->node($workflow, 'step-a', $steps['a']->id);
+        $nodeB = $this->node($workflow, 'step-b', $steps['b']->id);
+        $end = $this->node($workflow, 'end', null, 'end');
+
+        $this->connect($workflow, $start, $nodeA);
+        $this->connect($workflow, $nodeA, $end);
+        $branch = $this->connect($workflow, $nodeA, $nodeB);
+        $this->connect($workflow, $nodeB, $end);
+
+        $this->actingAs($actor)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->patchJson(
+                route('workflows.graph.edges.update', [$workflow, $branch->id]),
+                [
+                    'transition_key' => 'big_amount',
+                    'label' => 'مبلغ بالا',
+                    'conditions' => [
+                        'field' => 'amount',
+                        'operator' => 'greater_than',
+                        'value' => '1000',
+                    ],
+                ]
+            )
+            ->assertOk();
+
+        $instance = app(WorkflowRuntimeService::class)->start(
+            $workflow,
+            $employee,
+            $actor,
+            context: ['amount' => 5000]
+        );
+
+        $stepA = $instance->steps->firstWhere('workflow_step_id', $steps['a']->id);
+        self::assertSame((int) $stepA->id, (int) $instance->current_step_id);
+
+        $instance = app(WorkflowRuntimeService::class)->approve($instance, $employee, $actor);
+
+        $stepB = $instance->steps->firstWhere('workflow_step_id', $steps['b']->id);
+        self::assertSame((int) $stepB->id, (int) $instance->current_step_id);
+        self::assertSame('pending', $stepB->status);
+    }
+
+
+    /**
      * @return array{0: Workflow, 1: User, 2: Employee, 3: array{a: WorkflowStep, b: WorkflowStep, c: WorkflowStep}}
      */
     private function fixture(): array

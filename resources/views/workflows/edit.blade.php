@@ -212,7 +212,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    const response=await fetch(url,{method,headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':csrf},body:body?JSON.stringify(body):null});
    if(!response.ok){const error=await response.json().catch(()=>null);throw new Error(error?.message||'تغییر اتصال ذخیره نشد.');}
  }
- const edgeInspector=document.getElementById('graph-edge-inspector'),edgeKey=document.getElementById('graph-edge-transition'),edgeLabel=document.getElementById('graph-edge-label');
+ const edgeInspector=document.getElementById('graph-edge-inspector'),edgeKey=document.getElementById('graph-edge-transition'),edgeLabel=document.getElementById('graph-edge-label'),edgeConditionField=document.getElementById('graph-edge-condition-field'),edgeConditionOperator=document.getElementById('graph-edge-condition-operator'),edgeConditionValue=document.getElementById('graph-edge-condition-value');
  let selectedEdge=null;
  function selectEdge(edge){
    if(!edgeInspector||!edge)return;
@@ -220,6 +220,11 @@ document.addEventListener('DOMContentLoaded',()=>{
    edge.classList.add('selected');selectedEdge=edge;
    edgeKey.value=edge.dataset.transitionKey||'';
    edgeLabel.value=edge.dataset.edgeLabel||'';
+   let conditions=null;
+   try{conditions=edge.dataset.conditions?JSON.parse(edge.dataset.conditions):null}catch{conditions=null}
+   edgeConditionField.value=(conditions&&conditions.field)||'';
+   edgeConditionOperator.value=(conditions&&conditions.operator)||'equals';
+   edgeConditionValue.value=conditions&&conditions.value!==null&&conditions.value!==undefined?String(conditions.value):'';
    edgeInspector.classList.remove('d-none');
  }
  function closeEdgeInspector(){
@@ -233,7 +238,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  document.getElementById('graph-edge-save')?.addEventListener('click',async()=>{
    if(!selectedEdge)return;
    try{
-     await changeEdge(`${world.dataset.edgeBaseUrl}/${selectedEdge.dataset.edgeId}`,'PATCH',{transition_key:edgeKey.value.trim(),label:edgeLabel.value.trim()});
+     await changeEdge(`${world.dataset.edgeBaseUrl}/${selectedEdge.dataset.edgeId}`,'PATCH',{transition_key:edgeKey.value.trim(),label:edgeLabel.value.trim(),conditions:edgeConditionField.value.trim()?{field:edgeConditionField.value.trim(),operator:edgeConditionOperator.value||'equals',value:edgeConditionValue.value.trim()}:null});
      window.location.reload();
    }catch(error){alert(error.message)}
  });
