@@ -318,6 +318,14 @@ final class WorkflowRoleQueueTest extends TestCase
         self::assertSame('rework', $step->outcome_key);
         self::assertSame((int) $step->id, (int) $instance->fresh()->current_step_id);
 
+        /* امضاکنندهٔ بعدی شاخهٔ انتخاب‌شده را قفل‌شده می‌بیند، نه انتخاب‌گر آزاد. */
+        $this->actingAs($second)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->get(route('approvals.show', $step))
+            ->assertOk()
+            ->assertSee('value="rework"', false)
+            ->assertSee('این شاخه توسط یکی از امضاکنندگان قبلی این مرحله انتخاب شده است', false);
+
         /* امضاکنندهٔ بعدی شاخه‌ای انتخاب نمی‌کند؛ انتخاب قبلی باید بماند. */
         $this->actingAs($second)
             ->withoutMiddleware(EnsureActiveLoginSession::class)

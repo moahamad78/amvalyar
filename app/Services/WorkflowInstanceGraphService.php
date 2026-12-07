@@ -525,7 +525,7 @@ final class WorkflowInstanceGraphService
 
 
     /** کلید خالی یا default همان مسیر اصلی (یال پیش‌فرض) است. */
-    private function normalizeTransitionKey(
+    public function normalizeTransitionKey(
         ?string $transitionKey
     ): ?string {
 

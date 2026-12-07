@@ -1262,15 +1262,17 @@ final class WorkflowRuntimeService
 
 
         $requested =
-            $this->normalizeBranchKey(
-                $transitionKey
-            );
+            $this->instanceGraphService
+                ->normalizeTransitionKey(
+                    $transitionKey
+                );
 
 
         $recorded =
-            $this->normalizeBranchKey(
-                $step->outcome_key
-            );
+            $this->instanceGraphService
+                ->normalizeTransitionKey(
+                    $step->outcome_key
+                );
 
 
         if ($requested === null) {
@@ -1323,24 +1325,6 @@ final class WorkflowRuntimeService
 
 
         return $requested;
-    }
-
-
-    /** کلید خالی یا default همان یال پیش‌فرض است. */
-    private function normalizeBranchKey(
-        ?string $transitionKey
-    ): ?string {
-
-        $transitionKey =
-            trim(
-                (string) $transitionKey
-            );
-
-
-        return $transitionKey === ''
-            || $transitionKey === 'default'
-                ? null
-                : $transitionKey;
     }
 
 

@@ -337,6 +337,63 @@ final class MyApprovalController extends Controller
             );
 
 
+        /*
+        |--------------------------------------------------------------------------
+        | Chosen branch of a role_all step
+        |--------------------------------------------------------------------------
+        |
+        | امضای میانی مرحلهٔ «همهٔ نقش» شاخه را روی همان مرحله نگه می‌دارد.
+        | امضاکنندهٔ بعدی باید همان شاخه را ببیند؛ انتخاب‌گر آزاد باعث می‌شد
+        | شاخهٔ دیگری بزند، پاسخ اعتبارسنجی بگیرد و امضایش ثبت نشود.
+        */
+
+        $chosenTransition =
+            null;
+
+
+        if (
+            $step->approval_mode
+            ===
+            WorkflowStepClaimService::MODE_ROLE_ALL
+            &&
+            filled(
+                $step->outcome_key
+            )
+        ) {
+
+            $chosenKey =
+                (string) $step->outcome_key;
+
+            $chosenLabel =
+                $chosenKey;
+
+
+            foreach ($transitionOptions as $transition) {
+
+                if (
+                    $transition['key']
+                    ===
+                    $chosenKey
+                ) {
+
+                    $chosenLabel =
+                        $transition['label'];
+
+                    break;
+                }
+            }
+
+
+            $chosenTransition = [
+                'key' =>
+                    $chosenKey,
+
+                'label' =>
+                    $chosenLabel,
+            ];
+        }
+
+
         return view(
             'approvals.show',
             compact(
@@ -350,7 +407,8 @@ final class MyApprovalController extends Controller
                 'warehouseAvailableAssets',
                 'warehouseAllocations',
                 'requesterReceiptAllocations',
-                'transitionOptions'
+                'transitionOptions',
+                'chosenTransition'
             )
         );
     }

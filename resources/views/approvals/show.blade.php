@@ -1180,7 +1180,31 @@ $actionLabels = [
 
                             @else
 
-                                @if(($transitionOptions ?? []) !== [])
+                                @if(($transitionOptions ?? []) !== [] && !empty($chosenTransition))
+
+                                    <div class="mb-3">
+
+                                        <label class="form-label">
+                                            مسیر بعد از این تأیید
+                                        </label>
+
+                                        <div class="form-control bg-light">
+                                            {{ $chosenTransition['label'] }}
+                                        </div>
+
+                                        <input
+                                            type="hidden"
+                                            name="transition_key"
+                                            value="{{ $chosenTransition['key'] }}"
+                                        >
+
+                                        <div class="form-text">
+                                            این شاخه توسط یکی از امضاکنندگان قبلی این مرحله انتخاب شده است و برای امضای شما تغییر نمی‌کند.
+                                        </div>
+
+                                    </div>
+
+                                @elseif(($transitionOptions ?? []) !== [])
 
                                     <div class="mb-3">
 
