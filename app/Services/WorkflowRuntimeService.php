@@ -353,6 +353,9 @@ final class WorkflowRuntimeService
             'resolved_role_id' =>
                 $roleId,
 
+            'outcome_key' =>
+                null,
+
             'status' =>
                 'pending',
 
@@ -417,6 +420,19 @@ final class WorkflowRuntimeService
                     $actorEmployee,
                     $actorUser
                 );
+
+
+                /*
+                 * در مرحلهٔ «همهٔ نقش» امضای میانی مرحله را جلو نمی‌برد؛
+                 * پس شاخهٔ انتخاب‌شده باید پیش از ثبت امضا روی مرحله بماند.
+                 */
+
+                $transitionKey =
+                    $this->rememberRoleAllBranch(
+                        $instance,
+                        $step,
+                        $transitionKey
+                    );
 
 
                 if (
@@ -1219,6 +1235,112 @@ final class WorkflowRuntimeService
 
 
         return false;
+    }
+
+
+    /**
+     * شاخهٔ انتخابیِ مرحلهٔ «همهٔ نقش».
+     *
+     * امضای میانی مرحله را جلو نمی‌برد؛ اگر کلید شاخه روی مرحله ذخیره نشود،
+     * انتخاب امضاکنندهٔ اول با امضای نفر آخر از دست می‌رفت و درخواست بی‌صدا
+     * از یال پیش‌فرض می‌رفت. کلید روی outcome_key همان مرحله می‌ماند و
+     * امضاهای بعدی یا همان را تکرار می‌کنند یا دوباره انتخاب نمی‌کنند.
+     */
+    private function rememberRoleAllBranch(
+        WorkflowInstance $instance,
+        WorkflowInstanceStep $step,
+        ?string $transitionKey
+    ): ?string {
+
+        if (
+            $step->approval_mode
+            !==
+            WorkflowStepClaimService::MODE_ROLE_ALL
+        ) {
+            return $transitionKey;
+        }
+
+
+        $requested =
+            $this->normalizeBranchKey(
+                $transitionKey
+            );
+
+
+        $recorded =
+            $this->normalizeBranchKey(
+                $step->outcome_key
+            );
+
+
+        if ($requested === null) {
+            return $recorded;
+        }
+
+
+        if (
+            $recorded !== null
+            && $recorded !== $requested
+        ) {
+
+            throw ValidationException::withMessages([
+                'transition_key' =>
+                    'این مرحله با شاخهٔ دیگری تأیید شده است؛ همان شاخهٔ انتخاب‌شده را تأیید کنید.',
+            ]);
+        }
+
+
+        $available =
+            array_column(
+                $this->instanceGraphService->transitionOptions(
+                    $instance,
+                    $step
+                ),
+                'key'
+            );
+
+
+        if (
+            !in_array(
+                $requested,
+                $available,
+                true
+            )
+        ) {
+
+            throw ValidationException::withMessages([
+                'transition_key' =>
+                    'شاخهٔ انتخاب‌شده در این مرحله وجود ندارد؛ صفحهٔ تأیید را دوباره باز کنید.',
+            ]);
+        }
+
+
+        if ($recorded !== $requested) {
+            $step->update([
+                'outcome_key' => $requested,
+            ]);
+        }
+
+
+        return $requested;
+    }
+
+
+    /** کلید خالی یا default همان یال پیش‌فرض است. */
+    private function normalizeBranchKey(
+        ?string $transitionKey
+    ): ?string {
+
+        $transitionKey =
+            trim(
+                (string) $transitionKey
+            );
+
+
+        return $transitionKey === ''
+            || $transitionKey === 'default'
+                ? null
+                : $transitionKey;
     }
 
 

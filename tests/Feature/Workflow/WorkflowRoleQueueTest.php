@@ -11,6 +11,8 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\Workflow;
+use App\Models\WorkflowGraphEdge;
+use App\Models\WorkflowGraphNode;
 use App\Models\WorkflowInstance;
 use App\Models\WorkflowInstanceStep;
 use App\Models\WorkflowStep;
@@ -286,6 +288,175 @@ final class WorkflowRoleQueueTest extends TestCase
                 ->where('workflow_id', $workflow->id)
                 ->count()
         );
+    }
+
+
+    public function test_role_all_keeps_the_branch_chosen_by_the_first_signature(): void
+    {
+        [$workflow, $requester, $requesterEmployee, $first, $second] = $this->fixture('role_all');
+
+        $roleStep = WorkflowStep::withoutGlobalScopes()
+            ->where('workflow_id', $workflow->id)
+            ->firstOrFail();
+
+        $alternates = $this->branchGraph($workflow, $roleStep, $requesterEmployee);
+
+        $instance = $this->start($workflow, $requester, $requesterEmployee);
+        $step = $instance->steps->firstOrFail();
+
+        $this->actingAs($first)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->post(route('approvals.act', $step), [
+                'action' => 'approve',
+                'transition_key' => 'rework',
+            ])
+            ->assertRedirect(route('approvals.index'));
+
+        $step->refresh();
+
+        self::assertSame('pending', $step->status);
+        self::assertSame('rework', $step->outcome_key);
+        self::assertSame((int) $step->id, (int) $instance->fresh()->current_step_id);
+
+        /* امضاکنندهٔ بعدی شاخه‌ای انتخاب نمی‌کند؛ انتخاب قبلی باید بماند. */
+        $this->actingAs($second)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->post(route('approvals.act', $step), ['action' => 'approve'])
+            ->assertRedirect(route('approvals.index'));
+
+        $step->refresh();
+        $instance = $instance->fresh(['steps']);
+
+        self::assertSame('approved', $step->status);
+        self::assertSame('rework', $step->outcome_key);
+        self::assertSame('pending', $instance->status);
+        self::assertSame(
+            (int) $instance->steps->firstWhere('workflow_step_id', $alternates['rework']->id)->id,
+            (int) $instance->current_step_id
+        );
+    }
+
+
+    public function test_role_all_refuses_a_later_signature_on_another_branch(): void
+    {
+        [$workflow, $requester, $requesterEmployee, $first, $second] = $this->fixture('role_all');
+
+        $roleStep = WorkflowStep::withoutGlobalScopes()
+            ->where('workflow_id', $workflow->id)
+            ->firstOrFail();
+
+        $this->branchGraph($workflow, $roleStep, $requesterEmployee);
+
+        $instance = $this->start($workflow, $requester, $requesterEmployee);
+        $step = $instance->steps->firstOrFail();
+
+        $this->actingAs($first)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->post(route('approvals.act', $step), [
+                'action' => 'approve',
+                'transition_key' => 'rework',
+            ])
+            ->assertRedirect(route('approvals.index'));
+
+        $this->actingAs($second)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->from(route('approvals.show', $step))
+            ->post(route('approvals.act', $step), [
+                'action' => 'approve',
+                'transition_key' => 'hold',
+            ])
+            ->assertRedirect(route('approvals.show', $step))
+            ->assertSessionHasErrors('transition_key');
+
+        $step->refresh();
+
+        self::assertSame('pending', $step->status);
+        self::assertSame('rework', $step->outcome_key);
+        self::assertSame((int) $step->id, (int) $instance->fresh()->current_step_id);
+        self::assertFalse(
+            \App\Models\WorkflowStepClaim::query()
+                ->where('workflow_instance_step_id', $step->id)
+                ->where('user_id', $second->id)
+                ->exists()
+        );
+    }
+
+
+    /**
+     * بوم آزمون با دو شاخهٔ نام‌دار از مرحلهٔ نقش‌محور.
+     *
+     * @return array{rework: WorkflowStep, hold: WorkflowStep}
+     */
+    private function branchGraph(
+        Workflow $workflow,
+        WorkflowStep $roleStep,
+        Employee $approver
+    ): array {
+
+        $alternates = [];
+
+        foreach (['rework' => 20, 'hold' => 40] as $key => $sortOrder) {
+
+            $alternates[$key] = WorkflowStep::withoutGlobalScopes()->create([
+                'workflow_id' => $workflow->id,
+                'name' => 'مسیر '.$key,
+                'code' => 'ROLE-'.Str::upper($key),
+                'step_type' => 'approval',
+                'approver_type' => 'employee',
+                'approver_reference_id' => $approver->id,
+                'sort_order' => $sortOrder,
+                'is_required' => true,
+                'is_active' => true,
+                'rejection_action' => 'terminate',
+            ]);
+        }
+
+        $node = function (string $key, string $type, ?int $stepId) use ($workflow): WorkflowGraphNode {
+
+            return WorkflowGraphNode::query()->create([
+                'workflow_id' => $workflow->id,
+                'workflow_step_id' => $stepId,
+                'node_key' => $key,
+                'node_type' => $type,
+                'label' => $key,
+                'position_x' => 100,
+                'position_y' => 100,
+                'is_active' => true,
+            ]);
+        };
+
+        $edge = function (
+            WorkflowGraphNode $source,
+            WorkflowGraphNode $target,
+            int $sortOrder,
+            string $transitionKey = 'default'
+        ) use ($workflow): void {
+
+            WorkflowGraphEdge::query()->create([
+                'workflow_id' => $workflow->id,
+                'source_node_id' => $source->id,
+                'target_node_id' => $target->id,
+                'transition_key' => $transitionKey,
+                'label' => null,
+                'sort_order' => $sortOrder,
+                'is_active' => true,
+            ]);
+        };
+
+        $start = $node('start', 'start', null);
+        $roleNode = $node('role-all', 'approval', $roleStep->id);
+        $reworkNode = $node('rework', 'approval', $alternates['rework']->id);
+        $holdNode = $node('hold', 'approval', $alternates['hold']->id);
+        $end = $node('end', 'end', null);
+
+        $edge($start, $roleNode, 10);
+        $edge($roleNode, $end, 20);
+        $edge($roleNode, $reworkNode, 30, 'rework');
+        $edge($roleNode, $holdNode, 35, 'hold');
+        $edge($reworkNode, $end, 50);
+        $edge($holdNode, $end, 60);
+
+        return $alternates;
     }
 
 
