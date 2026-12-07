@@ -22,7 +22,8 @@ final class WorkflowRuntimeService
         private readonly AssetRepairWorkflowFinalizer $assetRepairWorkflowFinalizer,
         private readonly InventoryRequestWorkflowFinalizer $inventoryRequestWorkflowFinalizer,
         private readonly WorkflowStepClaimService $stepClaimService,
-        private readonly WorkflowInstanceGraphService $instanceGraphService
+        private readonly WorkflowInstanceGraphService $instanceGraphService,
+        private readonly WorkflowConditionEvaluator $conditionEvaluator
     ) {
     }
 
@@ -1080,52 +1081,17 @@ final class WorkflowRuntimeService
 
 
     /**
-     * A condition is deliberately limited to request context.  It cannot run
-     * arbitrary code or query unrelated tenant data.  Empty legacy conditions
-     * are considered a pass so existing published workflows remain usable.
+     * شرط مرحلهٔ «شرط»؛ همان ارزیاب یال‌های بوم تا هر دو یک معنی داشته باشند.
      */
     private function conditionMatches(
         WorkflowInstance $instance,
         WorkflowInstanceStep $step
     ): bool {
-        $conditions = $step->conditions;
 
-        if (!is_array($conditions) || $conditions === []) {
-            return true;
-        }
-
-        $rules = isset($conditions['all']) && is_array($conditions['all'])
-            ? $conditions['all']
-            : [$conditions];
-
-        foreach ($rules as $rule) {
-            if (!is_array($rule) || empty($rule['field'])) {
-                return false;
-            }
-
-            $actual = data_get($instance->context ?? [], (string) $rule['field']);
-            $expected = $rule['value'] ?? null;
-            $operator = $rule['operator'] ?? 'equals';
-
-            $matches = match ($operator) {
-                'equals' => $actual == $expected,
-                'not_equals' => $actual != $expected,
-                'exists' => filled($actual),
-                'empty' => blank($actual),
-                'greater_than' => is_numeric($actual) && is_numeric($expected) && (float) $actual > (float) $expected,
-                'greater_than_or_equal' => is_numeric($actual) && is_numeric($expected) && (float) $actual >= (float) $expected,
-                'less_than' => is_numeric($actual) && is_numeric($expected) && (float) $actual < (float) $expected,
-                'less_than_or_equal' => is_numeric($actual) && is_numeric($expected) && (float) $actual <= (float) $expected,
-                'in' => is_array($expected) && in_array($actual, $expected, true),
-                default => false,
-            };
-
-            if (!$matches) {
-                return false;
-            }
-        }
-
-        return true;
+        return $this->conditionEvaluator->matches(
+            $step->conditions,
+            $instance->context ?? []
+        );
     }
 
 

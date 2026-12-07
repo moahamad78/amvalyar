@@ -14,6 +14,7 @@ use App\Models\Workflow;
 use App\Models\WorkflowGraphEdge;
 use App\Models\WorkflowGraphNode;
 use App\Models\WorkflowInstance;
+use App\Models\WorkflowInstanceEdge;
 use App\Models\WorkflowInstanceNode;
 use App\Models\WorkflowStep;
 use App\Services\WorkflowInstanceGraphService;
@@ -221,6 +222,103 @@ final class WorkflowGraphRuntimeTest extends TestCase
 
 
     /**
+     * یال شرطی بدون انتخاب دستی، وقتی شرطش با context می‌خواند، خودش مسیر
+     * را تعیین می‌کند؛ مسیر default فقط جایگزین است.
+     */
+    public function test_an_edge_condition_matching_the_request_context_is_taken_automatically(): void
+    {
+        [$workflow, $actor, $employee, $steps] = $this->fixture();
+
+        [$nodeA, $nodeB] = $this->conditional_graph($workflow, $steps);
+
+        $instance = $this->start($workflow, $actor, $employee, ['amount' => 5000]);
+
+        $instanceEdge = WorkflowInstanceEdge::query()
+            ->where('workflow_instance_id', $instance->id)
+            ->where('transition_key', 'big_amount')
+            ->firstOrFail();
+
+        self::assertSame(
+            ['all' => [['field' => 'amount', 'operator' => 'greater_than', 'value' => 1000]]],
+            $instanceEdge->conditions
+        );
+
+        self::assertSame($this->stepId($instance, $steps['a']), (int) $instance->current_step_id);
+        self::assertNotNull($nodeA);
+        self::assertNotNull($nodeB);
+
+        $instance = $this->approve($instance, $actor, $employee);
+
+        self::assertSame($this->stepId($instance, $steps['b']), (int) $instance->current_step_id);
+
+        $instance = $this->approve($instance, $actor, $employee);
+
+        self::assertSame('completed', $instance->status);
+    }
+
+
+    /**
+     * شرطی که نمی‌خواند یال را کنار می‌گذارد و همان مسیر default قبلی ادامه
+     * می‌یابد؛ انتخاب دستی همان شاخه هنوز مقدم است.
+     */
+    public function test_an_edge_condition_that_does_not_match_falls_back_to_the_default_path(): void
+    {
+        [$workflow, $actor, $employee, $steps] = $this->fixture();
+
+        $this->conditional_graph($workflow, $steps);
+
+        $instance = $this->start($workflow, $actor, $employee, ['amount' => 100]);
+
+        $instance = $this->approve($instance, $actor, $employee);
+
+        self::assertSame('completed', $instance->status);
+        self::assertNull($instance->current_step_id);
+        self::assertSame(
+            'waiting',
+            $instance->fresh()->steps->firstWhere('workflow_step_id', $steps['b']->id)->status
+        );
+
+        $manual = $this->start($workflow, $actor, $employee, ['amount' => 100]);
+        $manual = $this->approve($manual, $actor, $employee, 'big_amount');
+
+        self::assertSame($this->stepId($manual, $steps['b']), (int) $manual->current_step_id);
+    }
+
+
+    /**
+     * start → A → (default: پایان) و (شاخهٔ شرطی: B) → پایان
+     *
+     * @param array{a: WorkflowStep, b: WorkflowStep, c: WorkflowStep} $steps
+     * @return array{0: WorkflowGraphNode, 1: WorkflowGraphNode}
+     */
+    private function conditional_graph(
+        Workflow $workflow,
+        array $steps
+    ): array {
+
+        $start = $this->node($workflow, 'start', 'start', null);
+        $nodeA = $this->node($workflow, 'step-a', 'approval', $steps['a']->id);
+        $nodeB = $this->node($workflow, 'step-b', 'approval', $steps['b']->id);
+        $end = $this->node($workflow, 'end', 'end', null);
+
+        $this->edge($workflow, $start, $nodeA, 10);
+        $this->edge($workflow, $nodeA, $end, 20);
+        $this->edge(
+            $workflow,
+            $nodeA,
+            $nodeB,
+            30,
+            'big_amount',
+            'مبلغ بالا',
+            ['all' => [['field' => 'amount', 'operator' => 'greater_than', 'value' => 1000]]]
+        );
+        $this->edge($workflow, $nodeB, $end, 40);
+
+        return [$nodeA, $nodeB];
+    }
+
+
+    /**
      * @return array{0: Workflow, 1: User, 2: Employee, 3: array{a: WorkflowStep, b: WorkflowStep, c: WorkflowStep}}
      */
     private function fixture(): array
@@ -339,7 +437,8 @@ final class WorkflowGraphRuntimeTest extends TestCase
         WorkflowGraphNode $target,
         int $sortOrder,
         string $transitionKey = 'default',
-        ?string $label = null
+        ?string $label = null,
+        ?array $conditions = null
     ): void {
 
         WorkflowGraphEdge::query()->create([
@@ -348,22 +447,26 @@ final class WorkflowGraphRuntimeTest extends TestCase
             'target_node_id' => $target->id,
             'transition_key' => $transitionKey,
             'label' => $label,
+            'conditions' => $conditions,
             'sort_order' => $sortOrder,
             'is_active' => true,
         ]);
     }
 
 
+    /** @param array<string, mixed> $context */
     private function start(
         Workflow $workflow,
         User $actor,
-        Employee $employee
+        Employee $employee,
+        array $context = []
     ): WorkflowInstance {
 
         return app(WorkflowRuntimeService::class)->start(
             $workflow,
             $employee,
-            $actor
+            $actor,
+            context: $context
         );
     }
 

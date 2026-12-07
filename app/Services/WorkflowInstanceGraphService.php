@@ -23,6 +23,12 @@ use Illuminate\Validation\ValidationException;
  */
 final class WorkflowInstanceGraphService
 {
+    public function __construct(
+        private readonly WorkflowConditionEvaluator $conditionEvaluator
+    ) {
+    }
+
+
     /**
      * گراف را در نمونه کپی می‌کند و اولین مرحلهٔ قابل اجرا را برمی‌گرداند.
      */
@@ -255,6 +261,9 @@ final class WorkflowInstanceGraphService
                             $edge->transition_key ?: 'default',
                     ],
                     [
+                        'conditions' =>
+                            $edge->conditions,
+
                         'sort_order' =>
                             (int) $edge->sort_order,
                     ]
@@ -282,7 +291,8 @@ final class WorkflowInstanceGraphService
                 $this->nodesById($instance),
                 $this->edgesBySource($instance),
                 $this->stepsById($instance),
-                $visited
+                $visited,
+                $instance->context ?? []
             );
 
 
@@ -379,6 +389,7 @@ final class WorkflowInstanceGraphService
                 $edgesBySource,
                 $this->stepsById($instance),
                 $visited,
+                $instance->context ?? [],
                 $transitionKey
             );
 
@@ -568,6 +579,7 @@ final class WorkflowInstanceGraphService
      * @param  array<int, list<WorkflowInstanceEdge>> $edgesBySource
      * @param  array<int, WorkflowInstanceStep>       $stepsById
      * @param  array<int, bool>                       $visited
+     * @param  array<string, mixed>                   $context
      * @param  ?string                                $preferredKey
      * @return array{step: ?WorkflowInstanceStep, end: bool}
      */
@@ -577,6 +589,7 @@ final class WorkflowInstanceGraphService
         array $edgesBySource,
         array $stepsById,
         array &$visited,
+        array $context = [],
         ?string $preferredKey = null
     ): array {
 
@@ -612,6 +625,25 @@ final class WorkflowInstanceGraphService
                             ) === $preferredKey
                     )
                 );
+        } else {
+
+            /*
+             * بدون انتخاب دستی، شرط یال‌ها خودکار عمل می‌کند: یالی که شرطش
+             * با context این درخواست نمی‌خواند از دور خارج می‌شود و اگر هیچ
+             * یال شرطی‌ای نماند، همان مسیر default قبلی ادامه می‌یابد.
+             */
+
+            $outgoing =
+                array_values(
+                    array_filter(
+                        $outgoing,
+                        fn (WorkflowInstanceEdge $edge): bool =>
+                            $this->conditionEvaluator->matches(
+                                $edge->conditions,
+                                $context
+                            )
+                    )
+                );
         }
 
 
@@ -622,13 +654,13 @@ final class WorkflowInstanceGraphService
                 WorkflowInstanceEdge $second
             ): int =>
                 [
-                    $first->transition_key === 'default' ? 0 : 1,
+                    $this->edgeRank($first),
                     (int) $first->sort_order,
                     (int) $first->id,
                 ]
                 <=>
                 [
-                    $second->transition_key === 'default' ? 0 : 1,
+                    $this->edgeRank($second),
                     (int) $second->sort_order,
                     (int) $second->id,
                 ]
@@ -684,7 +716,8 @@ final class WorkflowInstanceGraphService
                     $nodes,
                     $edgesBySource,
                     $stepsById,
-                    $visited
+                    $visited,
+                    $context
                 );
             // شاخه فقط برای همین تصمیم انتخاب می‌شود؛ گام‌های بعدی از مسیر
             // عادی بوم (default و سپس ترتیب یال‌ها) ادامه می‌یابند.
@@ -703,6 +736,26 @@ final class WorkflowInstanceGraphService
             'step' => null,
             'end' => false,
         ];
+    }
+
+
+    /**
+     * رتبهٔ یال در پیمایش: یال شرطیِ منطبق پیش از مسیر default و انشعاب
+     * بی‌شرط می‌آید تا شرط بوم بدون انتخاب دستی مسیر را تعیین کند.
+     */
+    private function edgeRank(
+        WorkflowInstanceEdge $edge
+    ): int {
+
+        if (
+            is_array($edge->conditions)
+            && $edge->conditions !== []
+        ) {
+            return 0;
+        }
+
+
+        return $edge->transition_key === 'default' ? 1 : 2;
     }
 
 

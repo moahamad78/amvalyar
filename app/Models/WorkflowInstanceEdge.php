@@ -17,12 +17,14 @@ final class WorkflowInstanceEdge extends Model
         'source_node_id',
         'target_node_id',
         'transition_key',
+        'conditions',
         'sort_order',
     ];
 
     protected $casts = [
         'source_node_id' => 'integer',
         'target_node_id' => 'integer',
+        'conditions' => 'array',
         'sort_order' => 'integer',
     ];
 
