@@ -177,7 +177,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  function queueSave(){clearTimeout(saveTimer);saveTimer=setTimeout(persist,400)}
  function worldPoint(event){const rect=viewport.getBoundingClientRect();return{x:(event.clientX-rect.left-state.x)/state.zoom,y:(event.clientY-rect.top-state.y)/state.zoom}}
  viewport.addEventListener('pointerdown',event=>{
-   if(event.target.closest('.workflow-graph-edge,.workflow-graph-edge-hit'))return; /* کلیک روی یال، نه کشیدن بوم */
+   /* کشیدن بوم از روی ناحیهٔ کلیک یال هم آزاد است؛ کلیک بدون حرکت هنوز به یال می‌رسد. */
    const node=event.target.closest('.workflow-graph-node');
    if(node&&editable){const point=worldPoint(event);gesture={kind:'node',node,offsetX:point.x-node.offsetLeft,offsetY:point.y-node.offsetTop};}
    else gesture={kind:'pan',originX:state.x,originY:state.y,clientX:event.clientX,clientY:event.clientY};
@@ -213,7 +213,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    if(!response.ok){const error=await response.json().catch(()=>null);throw new Error(error?.message||'تغییر اتصال ذخیره نشد.');}
  }
  const edgeInspector=document.getElementById('graph-edge-inspector'),edgeKey=document.getElementById('graph-edge-transition'),edgeLabel=document.getElementById('graph-edge-label'),edgeConditionField=document.getElementById('graph-edge-condition-field'),edgeConditionOperator=document.getElementById('graph-edge-condition-operator'),edgeConditionValue=document.getElementById('graph-edge-condition-value');
- let selectedEdge=null;
+ let selectedEdge=null;function distanceToPath(path,point){const length=path.getTotalLength();if(!length)return Infinity;const steps=Math.max(24,Math.min(400,Math.round(length/4)));let best=Infinity;for(let i=0;i<=steps;i++){const p=path.getPointAtLength(length*i/steps),distance=Math.hypot(p.x-point.x,p.y-point.y);if(distance<best)best=distance}return best}function edgeAtPoint(event){const stack=document.elementsFromPoint(event.clientX,event.clientY),top=stack[0];if(top&&top.closest&&(top.closest('.workflow-graph-node')||top.closest('.graph-edge-inspector')))return null;const point=worldPoint(event),candidates=new Map();stack.forEach(element=>{if(!element.closest)return;const hit=element.closest('.workflow-graph-edge-hit'),visual=element.closest('.workflow-graph-edge');if(!hit&&!visual)return;const path=visual||edges.querySelector(`.workflow-graph-edge[data-edge-id="${hit.dataset.hitFor}"]`);if(path&&!candidates.has(path))candidates.set(path,distanceToPath(path,point))});if(!candidates.size)return null;return [...candidates.entries()].sort((first,second)=>first[1]-second[1])[0][0]}
  function selectEdge(edge){
    if(!edgeInspector||!edge)return;
    edges.querySelectorAll('.workflow-graph-edge.selected').forEach(item=>item.classList.remove('selected'));
@@ -247,7 +247,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    try{await changeEdge(`${world.dataset.edgeBaseUrl}/${selectedEdge.dataset.edgeId}`,'DELETE');window.location.reload()}catch(error){alert(error.message)}
  });
  viewport.addEventListener('click',async event=>{
-   const output=event.target.closest('.graph-port-out'),input=event.target.closest('.graph-port-in'),hitEdge=event.target.closest('.workflow-graph-edge-hit'),edge=event.target.closest('.workflow-graph-edge')||(hitEdge?edges.querySelector(`.workflow-graph-edge[data-edge-id="${hitEdge.dataset.hitFor}"]`):null);
+   const output=event.target.closest('.graph-port-out'),input=event.target.closest('.graph-port-in'),edge=edgeAtPoint(event);
    if(edge&&editable){
      selectEdge(edge);
      return;
