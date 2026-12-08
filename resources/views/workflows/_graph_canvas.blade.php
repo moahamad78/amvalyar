@@ -130,17 +130,14 @@
                 @endforeach
             </div>
             @if($canEdit)
-                <div
-                    class="graph-edge-inspector d-none"
-                    id="graph-edge-inspector"
-                    style="position:absolute;inset-inline-start:14px;bottom:14px;z-index:6;width:300px"
-                >
+                <div class="graph-edge-inspector d-none" id="graph-edge-inspector">
                     <div class="card shadow-sm">
                         <div class="card-body p-3">
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <strong class="small">تنظیم اتصال بوم</strong>
                                 <button type="button" class="btn-close" id="graph-edge-inspector-close" aria-label="بستن"></button>
                             </div>
+                            <div class="graph-edge-inspector-scroll">
                             <label class="form-label small mb-1" for="graph-edge-transition">کلید شاخه (transition_key)</label>
                             <input id="graph-edge-transition" class="form-control form-control-sm" maxlength="80" placeholder="default">
                             <div class="form-text mb-2">خالی یا default = مسیر اصلی؛ برای انشعاب یک کلید انگلیسی بنویسید.</div>
@@ -170,7 +167,8 @@
                                 </div>
                             </div>
                             <div class="form-text mb-2">اگر شرط با context درخواست بخواند، این شاخه بدون انتخاب دستی انتخاب می‌شود. خالی‌گذاشتن «فیلد context» شرط را پاک می‌کند.</div>
-                            <div class="d-flex gap-2 mt-3">
+                            </div>
+                            <div class="d-flex gap-2 graph-edge-inspector-actions">
                                 <button type="button" class="btn btn-primary btn-sm" id="graph-edge-save">ذخیره</button>
                                 <button type="button" class="btn btn-outline-danger btn-sm" id="graph-edge-delete">حذف اتصال</button>
                             </div>
