@@ -131,13 +131,15 @@
             </div>
             @if($canEdit)
                 <div class="graph-edge-inspector d-none" id="graph-edge-inspector">
-                    <div class="card shadow-sm">
-                        <div class="card-body p-3">
-                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                <strong class="small">تنظیم اتصال بوم</strong>
+                    <div class="card shadow-sm p-3">
+                        <div class="graph-edge-inspector-head" id="graph-edge-inspector-head">
+                            <strong class="small">تنظیم اتصال بوم</strong>
+                            <span class="graph-edge-inspector-tools">
+                                <button type="button" class="graph-edge-inspector-toggle" id="graph-edge-inspector-toggle" aria-expanded="true" aria-controls="graph-edge-inspector-body" aria-label="جمع کردن پنل" title="جمع کردن">−</button>
                                 <button type="button" class="btn-close" id="graph-edge-inspector-close" aria-label="بستن"></button>
-                            </div>
-                            <div class="graph-edge-inspector-scroll">
+                            </span>
+                        </div>
+                        <div class="graph-edge-inspector-scroll" id="graph-edge-inspector-body">
                             <label class="form-label small mb-1" for="graph-edge-transition">کلید شاخه (transition_key)</label>
                             <input id="graph-edge-transition" class="form-control form-control-sm" maxlength="80" placeholder="default">
                             <div class="form-text mb-2">خالی یا default = مسیر اصلی؛ برای انشعاب یک کلید انگلیسی بنویسید.</div>
@@ -168,11 +170,10 @@
                             </div>
                             <div class="form-text mb-2">اگر شرط با context درخواست بخواند، این شاخه بدون انتخاب دستی انتخاب می‌شود. خالی‌گذاشتن «فیلد context» شرط را پاک می‌کند.</div>
                             </div>
-                            <div class="d-flex gap-2 graph-edge-inspector-actions">
+                            <div class="graph-edge-inspector-actions">
                                 <button type="button" class="btn btn-primary btn-sm" id="graph-edge-save">ذخیره</button>
                                 <button type="button" class="btn btn-outline-danger btn-sm" id="graph-edge-delete">حذف اتصال</button>
                             </div>
-                        </div>
                     </div>
                 </div>
             @endif
