@@ -230,22 +230,42 @@ document.addEventListener('DOMContentLoaded',()=>{
    edgeConditionOperator.value=(conditions&&conditions.operator)||'equals';
    edgeConditionValue.value=conditions&&conditions.value!==null&&conditions.value!==undefined?String(conditions.value):'';
    edgeInspector.classList.remove('d-none');
-   setEdgeInspectorCollapsed(false);
+   restoreEdgeInspectorState();
  }
  function closeEdgeInspector(){
    edgeInspector?.classList.add('d-none');
    selectedEdge?.classList.remove('selected');
    selectedEdge=null;
  }
- function setEdgeInspectorCollapsed(collapsed){
+ /* جای پنل و حالت جمع‌شدن در localStorage می‌مانند تا با رفرش به بالا-راست برنگردد. */
+ const inspectorStorageKey='workflow-edge-inspector-prefs';
+ function inspectorPrefs(){try{return JSON.parse(localStorage.getItem(inspectorStorageKey))||{}}catch(error){return {}}}
+ function saveInspectorPrefs(patch){try{localStorage.setItem(inspectorStorageKey,JSON.stringify({...inspectorPrefs(),...patch}))}catch(error){}}
+ function clampInspectorPosition(left,top){
+   const box=viewport.getBoundingClientRect();
+   const maxTop=Math.min(box.height-edgeInspector.offsetHeight,window.innerHeight-box.top-edgeInspector.offsetHeight);
+   return {left:Math.max(0,Math.min(box.width-edgeInspector.offsetWidth,left)),top:Math.max(0,Math.min(maxTop,top))};
+ }
+ function setEdgeInspectorCollapsed(collapsed,persist=true){
    if(!edgeInspector)return;
    edgeInspector.classList.toggle('is-collapsed',collapsed);
    const toggle=document.getElementById('graph-edge-inspector-toggle');
-   if(!toggle)return;
-   toggle.textContent=collapsed?'+':'−';
-   toggle.title=collapsed?'باز کردن':'جمع کردن';
-   toggle.setAttribute('aria-label',collapsed?'باز کردن پنل':'جمع کردن پنل');
-   toggle.setAttribute('aria-expanded',collapsed?'false':'true');
+   if(toggle){
+     toggle.textContent=collapsed?'+':'−';
+     toggle.title=collapsed?'باز کردن':'جمع کردن';
+     toggle.setAttribute('aria-label',collapsed?'باز کردن پنل':'جمع کردن پنل');
+     toggle.setAttribute('aria-expanded',collapsed?'false':'true');
+   }
+   if(persist)saveInspectorPrefs({collapsed});
+ }
+ function restoreEdgeInspectorState(){
+   if(!edgeInspector)return;
+   const prefs=inspectorPrefs();
+   setEdgeInspectorCollapsed(prefs.collapsed===true,false);
+   if(Number.isFinite(prefs.left)&&Number.isFinite(prefs.top)){
+     const position=clampInspectorPosition(prefs.left,prefs.top);
+     edgeInspector.style.left=position.left+'px';edgeInspector.style.top=position.top+'px';edgeInspector.style.right='auto';
+   }
  }
  edgeInspector?.addEventListener('click',event=>event.stopPropagation());
  edgeInspector?.addEventListener('pointerdown',event=>event.stopPropagation());
@@ -259,7 +279,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    head.addEventListener('pointerdown',event=>{
      if(event.button!==0||event.target.closest('button'))return;
      const rect=edgeInspector.getBoundingClientRect();
-     drag={x:event.clientX-rect.left,y:event.clientY-rect.top};
+     drag={x:event.clientX-rect.left,y:event.clientY-rect.top,moved:false};
      edgeInspector.classList.add('is-dragging');
      try{head.setPointerCapture(event.pointerId)}catch(error){}
      event.preventDefault();
@@ -267,13 +287,15 @@ document.addEventListener('DOMContentLoaded',()=>{
    head.addEventListener('pointermove',event=>{
      if(!drag)return;
      const box=viewport.getBoundingClientRect();
-     /* سقف عمودی هم به کادر بوم و هم به پنجره محدود می‌شود تا دکمه‌ها بیرون از دید نروند. */
-     const maxTop=Math.min(box.height-edgeInspector.offsetHeight,window.innerHeight-box.top-edgeInspector.offsetHeight);
-     edgeInspector.style.left=Math.max(0,Math.min(box.width-edgeInspector.offsetWidth,event.clientX-box.left-drag.x))+'px';
-     edgeInspector.style.top=Math.max(0,Math.min(maxTop,event.clientY-box.top-drag.y))+'px';
-     edgeInspector.style.right='auto';
+     const position=clampInspectorPosition(event.clientX-box.left-drag.x,event.clientY-box.top-drag.y);
+     edgeInspector.style.left=position.left+'px';edgeInspector.style.top=position.top+'px';edgeInspector.style.right='auto';
+     drag.moved=true;
    });
-   ['pointerup','pointercancel'].forEach(type=>head.addEventListener(type,()=>{drag=null;edgeInspector.classList.remove('is-dragging')}));
+   ['pointerup','pointercancel'].forEach(type=>head.addEventListener(type,()=>{
+     if(!drag)return;
+     const moved=drag.moved;drag=null;edgeInspector.classList.remove('is-dragging');
+     if(moved)saveInspectorPrefs({left:parseFloat(edgeInspector.style.left)||0,top:parseFloat(edgeInspector.style.top)||0});
+   }));
  })();
  document.getElementById('graph-edge-save')?.addEventListener('click',async()=>{
    if(!selectedEdge)return;
