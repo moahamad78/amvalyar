@@ -221,6 +221,60 @@ final class WorkflowGraphEdgeEndpointTest extends TestCase
     }
 
 
+    /**
+     * ویرایش برچسب یا کلید شاخه از کلاینتی که کلید conditions را نمی‌فرستد
+     * نباید شرط ذخیره‌شده را بی‌صدا پاک کند؛ پاک‌کردن فقط با null صریح است.
+     */
+    public function test_a_patch_without_conditions_keeps_the_saved_condition(): void
+    {
+        [$workflow, $actor, $employee, $steps] = $this->fixture();
+
+        $nodeA = $this->node($workflow, 'step-a', $steps['a']->id);
+        $nodeB = $this->node($workflow, 'step-b', $steps['b']->id);
+
+        $edge = $this->connect($workflow, $nodeA, $nodeB);
+
+        $this->actingAs($actor)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->patchJson(
+                route('workflows.graph.edges.update', [$workflow, $edge->id]),
+                [
+                    'transition_key' => 'big_amount',
+                    'conditions' => [
+                        'field' => 'amount',
+                        'operator' => 'greater_than',
+                        'value' => '1000',
+                    ],
+                ]
+            )
+            ->assertOk();
+
+        $this->actingAs($actor)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->patchJson(
+                route('workflows.graph.edges.update', [$workflow, $edge->id]),
+                ['transition_key' => 'big_amount', 'label' => 'مبلغ بالا']
+            )
+            ->assertOk();
+
+        self::assertSame('مبلغ بالا', $edge->fresh()->label);
+        self::assertSame(
+            ['field' => 'amount', 'operator' => 'greater_than', 'value' => '1000'],
+            $edge->fresh()->conditions
+        );
+
+        $this->actingAs($actor)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->patchJson(
+                route('workflows.graph.edges.update', [$workflow, $edge->id]),
+                ['transition_key' => 'big_amount', 'conditions' => null]
+            )
+            ->assertOk();
+
+        self::assertNull($edge->fresh()->conditions);
+    }
+
+
     public function test_an_unknown_condition_operator_is_refused(): void
     {
         [$workflow, $actor, $employee, $steps] = $this->fixture();

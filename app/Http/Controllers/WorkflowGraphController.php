@@ -107,7 +107,8 @@ final class WorkflowGraphController extends Controller
             $edge,
             $data['transition_key'] ?? null,
             $data['label'] ?? null,
-            $data['conditions'] ?? null
+            $data['conditions'] ?? null,
+            $request->exists('conditions')
         );
 
         $auditLogService->log(

@@ -77,7 +77,7 @@
                         </marker>
                     </defs>
                     @foreach($graphEdges as $edge)
-                        <path class="workflow-graph-edge" data-edge-id="{{ $edge->id }}" data-source="{{ $edge->source_node_id }}" data-target="{{ $edge->target_node_id }}" data-label="{{ $edge->label }}" data-edge-label="{{ $edge->label }}" data-transition-key="{{ $edge->transition_key }}" data-conditions="{{ $edge->conditions ? json_encode($edge->conditions, JSON_UNESCAPED_UNICODE) : '' }}"></path>
+                        <path class="workflow-graph-edge" data-edge-id="{{ $edge->id }}" data-source="{{ $edge->source_node_id }}" data-target="{{ $edge->target_node_id }}" data-label="{{ $edge->label }}" data-edge-label="{{ $edge->label }}" data-transition-key="{{ $edge->transition_key }}" data-conditions="{{ $edge->conditions ? json_encode($edge->conditions, JSON_UNESCAPED_UNICODE) : '' }}"></path><path class="workflow-graph-edge-hit" data-hit-for="{{ $edge->id }}"></path>
                     @endforeach
                 </svg>
 

@@ -179,7 +179,8 @@ final class WorkflowGraphDesignerService
         int $edgeId,
         ?string $transitionKey,
         ?string $label,
-        ?array $conditions = null
+        ?array $conditions = null,
+        bool $replaceConditions = true
     ): WorkflowGraphEdge {
         $edge = $workflow->graphEdges()->find($edgeId);
 
@@ -221,11 +222,21 @@ final class WorkflowGraphDesignerService
 
         $label = trim((string) $label);
 
-        $edge->update([
+        $attributes = [
             'transition_key' => $transitionKey,
             'label' => $label !== '' ? $label : null,
-            'conditions' => $this->normalizeConditions($conditions),
-        ]);
+        ];
+
+        /*
+         * کلاینتی که فقط برچسب یا کلید شاخه را عوض می‌کند کلید conditions را
+         * نمی‌فرستد؛ در این حالت شرط قبلی دست‌نخورده می‌ماند و پاک‌کردن فقط با
+         * فرستادن صریح conditions:null انجام می‌شود.
+         */
+        if ($replaceConditions) {
+            $attributes['conditions'] = $this->normalizeConditions($conditions);
+        }
+
+        $edge->update($attributes);
 
         return $edge->fresh();
     }
