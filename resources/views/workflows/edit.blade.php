@@ -191,6 +191,8 @@ document.addEventListener('DOMContentLoaded',()=>{
      /* capture فقط هنگام کشیدن؛ با capture در pointerdown، رویداد click به viewport
         منتقل می‌شد و کلیک سادهٔ یال هرگز به یال نمی‌رسید. */
      viewport.setPointerCapture?.(event.pointerId);
+     /* شروع کشیدن بوم، پنل تنظیم اتصال را می‌بندد تا روی گره‌ها نماند. */
+     if(gesture.kind==='pan')closeEdgeInspector();
    }
    if(gesture.kind==='node'){
      const point=worldPoint(event);gesture.node.style.left=`${Math.round(clamp(point.x-gesture.offsetX,20,1900))}px`;gesture.node.style.top=`${Math.round(clamp(point.y-gesture.offsetY,20,1000))}px`;
@@ -252,6 +254,8 @@ document.addEventListener('DOMContentLoaded',()=>{
      selectEdge(edge);
      return;
    }
+   /* کلیک روی گره یا فضای خالی بوم پنل را می‌بندد تا کلیک گرهٔ زیرش را نبندد. */
+   if(!output&&!input)closeEdgeInspector();
    if(output&&editable){
      connectionFrom=output.closest('.workflow-graph-node');
      world.querySelectorAll('.connection-source').forEach(node=>node.classList.remove('connection-source'));
