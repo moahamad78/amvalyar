@@ -183,6 +183,7 @@
                     <div class="card shadow-sm p-3">
                         <div class="graph-step-panel-head" id="graph-step-panel-head">
                             <strong class="small" id="graph-step-panel-title">تنظیم مرحله</strong>
+                            <span class="graph-step-panel-dirty d-none" id="graph-step-panel-dirty" role="status" title="تغییرات ذخیره نشده است">ذخیره نشده</span>
                             <span class="graph-edge-inspector-tools">
                                 <button type="button" class="graph-edge-inspector-toggle" id="graph-step-panel-toggle" aria-expanded="true" aria-controls="graph-step-panel-body" aria-label="جمع کردن پنل" title="جمع کردن">−</button>
                                 <button type="button" class="btn-close" id="graph-step-panel-close" aria-label="بستن"></button>
