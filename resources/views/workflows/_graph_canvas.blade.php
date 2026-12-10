@@ -178,6 +178,21 @@
                 </div>
             @endif
 
+            @if($canEdit)
+                <div class="graph-step-panel d-none" id="graph-step-panel" aria-label="تنظیم مرحله">
+                    <div class="card shadow-sm p-3">
+                        <div class="graph-step-panel-head" id="graph-step-panel-head">
+                            <strong class="small" id="graph-step-panel-title">تنظیم مرحله</strong>
+                            <span class="graph-edge-inspector-tools">
+                                <button type="button" class="graph-edge-inspector-toggle" id="graph-step-panel-toggle" aria-expanded="true" aria-controls="graph-step-panel-body" aria-label="جمع کردن پنل" title="جمع کردن">−</button>
+                                <button type="button" class="btn-close" id="graph-step-panel-close" aria-label="بستن"></button>
+                            </span>
+                        </div>
+                        <div class="graph-step-panel-scroll" id="graph-step-panel-body"></div>
+                    </div>
+                </div>
+            @endif
+
             <div class="graph-minimap" aria-hidden="true"><span>نمای بوم</span><i></i></div>
         </div>
     </div>
