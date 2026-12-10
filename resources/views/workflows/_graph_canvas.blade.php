@@ -189,7 +189,12 @@
                                 <button type="button" class="btn-close" id="graph-step-panel-close" aria-label="بستن"></button>
                             </span>
                         </div>
-                        <div class="graph-step-panel-scroll" id="graph-step-panel-body"></div>
+                        <div class="graph-step-panel-scroll" id="graph-step-panel-body">
+                            <div class="graph-step-panel-draft d-none" id="graph-step-panel-draft" role="status">
+                                <span>پیش‌نویس ذخیره‌شده بازیابی شد.</span>
+                                <button type="button" class="btn btn-link btn-sm p-0 align-baseline" id="graph-step-panel-draft-discard">دور انداختن</button>
+                            </div>
+                        </div>
                     </div>
                 </div>
             @endif
