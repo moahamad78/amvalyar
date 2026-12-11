@@ -168,7 +168,7 @@ let draftStorageOk=true;
 function stepDrafts(){try{return JSON.parse(localStorage.getItem(stepDraftKey))||{}}catch(error){draftStorageOk=false;return {}}}
 function writeStepDrafts(all){try{localStorage.setItem(stepDraftKey,JSON.stringify(all))}catch(error){draftStorageOk=false}}
 function stepDraftValues(){const values={};inspector.querySelectorAll('[name]').forEach(field=>{if(!['_token','_method'].includes(field.name))values[field.name]=field.type==='checkbox'?field.checked:field.value});return values}
-function saveStepDraft(){if(!activeStepId)return;writeStepDrafts({...stepDrafts(),[activeStepId]:{values:stepDraftValues(),saved_at:Date.now()}})}
+function saveStepDraft(){if(!activeStepId)return;/* پیش‌نویسی که با مقدار سرور یکی است نگه داشته نمی‌شود (مثلاً بعد از «دور انداختن» که ذخیرهٔ تأخیری می‌رسد). */if(stepBaseline!==null&&inspectorValues()===stepBaseline){clearStepDraft(activeStepId);return}writeStepDrafts({...stepDrafts(),[activeStepId]:{values:stepDraftValues(),saved_at:Date.now()}})}
 function keepStepDraft(){saveStepDraft();return draftStorageOk}
 function clearStepDraft(id){const all=stepDrafts();if(!id||!all[id])return;delete all[id];writeStepDrafts(all)}
 function restoreStepDraft(id){
