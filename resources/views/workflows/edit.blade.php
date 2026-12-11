@@ -158,7 +158,9 @@ function inspectorValues(){return JSON.stringify(Array.from(inspector.querySelec
 function stepPanelDirty(){return stepBaseline!==null&&inspectorValues()!==stepBaseline}
 /* نشان «ذخیره نشده» و پرسش پیش از دور ریختن ویرایش، هر دو از همین یک تابع می‌خوانند. */
 function syncStepPanelDirty(){const dirty=stepPanelDirty();if(stepPanelDirtyBadge)stepPanelDirtyBadge.classList.toggle('d-none',!dirty);return !dirty}
-function confirmDiscardStepChanges(){return syncStepPanelDirty()||keepStepDraft()||window.confirm('تغییرات ذخیره نشدهٔ این مرحله از دست می‌رود. ادامه می‌دهید؟')}
+/* پرسش همیشه می‌آید؛ اول پیش‌نویس ذخیره می‌شود و متن هم همین را می‌گوید. اگر مرورگر ذخیره‌سازی را مسدود کند، متن عوض می‌شود. */
+const stepDraftConfirmText='تغییرات این مرحله هنوز ذخیره نشده است. پیش‌نویس آن‌ها می‌ماند و دفعهٔ بعد برمی‌گردد. ادامه می‌دهید؟',stepDiscardConfirmText='تغییرات ذخیره نشدهٔ این مرحله از دست می‌رود. ادامه می‌دهید؟';
+function confirmDiscardStepChanges(){if(syncStepPanelDirty())return true;const kept=keepStepDraft();return window.confirm(kept?stepDraftConfirmText:stepDiscardConfirmText)}
 /* پیش‌نویس فرم مرحله: هر تغییر در localStorage می‌ماند تا رفرش، بستن مرورگر یا بستن پنل متن تایپ‌شده را پاک نکند.
    اگر مرورگر ذخیره‌سازی را مسدود کند (فضای کم یا حالت خصوصی)، همان هشدار قبلی برمی‌گردد. */
 const stepDraftKey='workflow-step-drafts';
@@ -179,8 +181,9 @@ function restoreStepDraft(id){
   stepPanelDraftNotice?.classList.toggle('d-none',!changed);
   if(!changed)clearStepDraft(id);
 }
-/* ترک صفحه یا رفرش با ویرایش ذخیره‌نشده: اول پیش‌نویس ذخیره می‌شود، پس هشدار لازم نیست. */
-window.addEventListener('beforeunload',event=>{if(!stepPanelDirty()||keepStepDraft())return;event.preventDefault();event.returnValue=''});
+/* ترک صفحه یا رفرش با ویرایش ذخیره‌نشده: پیش‌نویس ذخیره می‌شود و هشدار هم می‌آید.
+   متن این هشدار را مرورگر می‌نویسد و صفحه نمی‌تواند عوضش کند. */
+window.addEventListener('beforeunload',event=>{if(syncStepPanelDirty())return;keepStepDraft();event.preventDefault();event.returnValue=''});
 /* فرمی که واقعاً ارسال می‌شود تغییرها را ذخیره می‌کند؛ پیش‌نویس هم دیگر لازم نیست. */
 document.addEventListener('submit',()=>{clearStepDraft(activeStepId);stepPanelDraftNotice?.classList.add('d-none');stepBaseline=null;syncStepPanelDirty()},true);
 ['input','change'].forEach(type=>inspector?.addEventListener(type,()=>{syncStepPanelDirty();if(!activeStepId)return;clearTimeout(draftTimer);draftTimer=setTimeout(saveStepDraft,250)}));
