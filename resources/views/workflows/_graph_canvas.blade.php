@@ -139,17 +139,24 @@
                                 <button type="button" class="btn-close" id="graph-edge-inspector-close" aria-label="بستن"></button>
                             </span>
                         </div>
+                        <div class="graph-edge-tabs" role="tablist">
+                            <button type="button" class="graph-edge-tab is-active" data-edge-tab="route" role="tab" aria-selected="true">مسیر</button>
+                            <button type="button" class="graph-edge-tab" data-edge-tab="conditions" role="tab" aria-selected="false">شرط‌ها</button>
+                        </div>
                         <div class="graph-edge-inspector-scroll" id="graph-edge-inspector-body">
-                            <label class="form-label small mb-1" for="graph-edge-transition">کلید شاخه (transition_key)</label>
-                            <input id="graph-edge-transition" class="form-control form-control-sm" maxlength="80" placeholder="default">
-                            <div class="form-text mb-2">خالی یا default = مسیر اصلی؛ برای انشعاب یک کلید انگلیسی بنویسید.</div>
-                            <label class="form-label small mb-1" for="graph-edge-label">برچسب دکمهٔ تأیید</label>
-                            <input id="graph-edge-label" class="form-control form-control-sm" maxlength="120" placeholder="مثلاً ارجاع به کارشناس">
-                            <hr class="my-3">
-                            <div class="form-text mb-1">شرط عبور خودکار (اختیاری)</div>
-                            <div class="graph-edge-conditions" id="graph-edge-conditions"></div>
-                            <button type="button" class="btn btn-outline-secondary btn-sm w-100" id="graph-edge-add-condition">افزودن شرط</button>
-                            <div class="form-text mb-2">اگر همهٔ شرط‌ها با context درخواست بخوانند، این شاخه بدون انتخاب دستی انتخاب می‌شود. شرطی که فیلدش خالی باشد نوشته نمی‌شود.</div>
+                            <div data-edge-panel="route">
+                                <label class="form-label small mb-1" for="graph-edge-transition">کلید شاخه (transition_key)</label>
+                                <input id="graph-edge-transition" class="form-control form-control-sm" maxlength="80" placeholder="default">
+                                <div class="form-text mb-2">خالی یا default = مسیر اصلی؛ برای انشعاب یک کلید انگلیسی بنویسید.</div>
+                                <label class="form-label small mb-1" for="graph-edge-label">برچسب دکمهٔ تأیید</label>
+                                <input id="graph-edge-label" class="form-control form-control-sm" maxlength="120" placeholder="مثلاً ارجاع به کارشناس">
+                            </div>
+                            <div data-edge-panel="conditions" class="d-none">
+                                <div class="form-text mb-1">شرط عبور خودکار (اختیاری)</div>
+                                <div class="graph-edge-conditions" id="graph-edge-conditions"></div>
+                                <button type="button" class="btn btn-outline-secondary btn-sm w-100" id="graph-edge-add-condition">افزودن شرط</button>
+                                <div class="form-text mb-2">اگر همهٔ شرط‌ها با context درخواست بخوانند، این شاخه بدون انتخاب دستی انتخاب می‌شود. شرطی که فیلدش خالی باشد نوشته نمی‌شود.</div>
+                            </div>
                             <template id="graph-edge-condition-template">
                                 <div class="graph-edge-condition border rounded-2 p-2 mb-2" data-condition-row>
                                     <div class="d-flex justify-content-between align-items-center">
@@ -176,8 +183,8 @@
                                     </div>
                                 </div>
                             </template>
-                            </div>
-                            <div class="graph-edge-inspector-actions">
+                        </div>
+                        <div class="graph-edge-inspector-actions">
                                 <button type="button" class="btn btn-primary btn-sm" id="graph-edge-save">ذخیره</button>
                                 <button type="button" class="btn btn-outline-danger btn-sm" id="graph-edge-delete">حذف اتصال</button>
                             </div>
