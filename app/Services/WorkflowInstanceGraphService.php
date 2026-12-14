@@ -418,6 +418,98 @@ final class WorkflowInstanceGraphService
 
 
     /**
+     * آیا هر مرحلهٔ این نمونه گرهٔ خودش را در snapshot دارد؟
+     *
+     * بوم ناقص نباید مرحله‌ای را «رد شد» کند؛ در آن حالت موتور ترتیب
+     * خطی را ادامه می‌دهد و همان مرحله ممکن است بعداً اجرا شود.
+     */
+    public function coversAllSteps(WorkflowInstance $instance): bool
+    {
+        $stepCount = WorkflowInstanceStep::query()
+            ->where('workflow_instance_id', $instance->id)
+            ->count();
+
+        if ($stepCount === 0) {
+            return false;
+        }
+
+        $nodeStepCount = WorkflowInstanceNode::query()
+            ->where('workflow_instance_id', $instance->id)
+            ->whereNotNull('workflow_instance_step_id')
+            ->distinct()
+            ->count('workflow_instance_step_id');
+
+        return $nodeStepCount >= $stepCount;
+    }
+
+
+    /**
+     * شناسهٔ مراحلی که از این مرحله با یال‌های همین نمونه قابل دسترسی‌اند.
+     *
+     * شرط یال‌ها اینجا نادیده گرفته می‌شود؛ مرحله‌ای که شاید در گام بعدی
+     * اجرا شود نباید «رد شد» بگیرد.
+     *
+     * @return list<int>
+     */
+    public function reachableStepIds(
+        WorkflowInstance $instance,
+        int $stepId
+    ): array {
+
+        $nodes = $this->nodesById($instance);
+        $edgesBySource = $this->edgesBySource($instance);
+        $currentNode = null;
+
+        foreach ($nodes as $node) {
+            if (
+                $node->workflow_instance_step_id !== null
+                && (int) $node->workflow_instance_step_id === $stepId
+            ) {
+                $currentNode = $node;
+                break;
+            }
+        }
+
+
+        if ($currentNode === null) {
+            return [];
+        }
+
+
+        $queue = [(int) $currentNode->id];
+        $visited = [];
+        $stepIds = [];
+
+
+        while ($queue !== []) {
+
+            $nodeId = (int) array_shift($queue);
+
+
+            if (isset($visited[$nodeId]) || !isset($nodes[$nodeId])) {
+                continue;
+            }
+
+
+            $visited[$nodeId] = true;
+
+
+            if ($nodes[$nodeId]->workflow_instance_step_id !== null) {
+                $stepIds[] = (int) $nodes[$nodeId]->workflow_instance_step_id;
+            }
+
+
+            foreach ($edgesBySource[$nodeId] ?? [] as $edge) {
+                $queue[] = (int) $edge->target_node_id;
+            }
+        }
+
+
+        return array_values(array_unique($stepIds));
+    }
+
+
+    /**
      * شاخه‌های نام‌دار خروجی مرحله برای انتخاب در کارتابل.
      *
      * یال default مسیر اصلی است و در این فهرست نمی‌آید تا دکمهٔ پیش‌فرض

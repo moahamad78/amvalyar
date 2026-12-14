@@ -79,7 +79,7 @@ final class WorkflowGraphRuntimeTest extends TestCase
         self::assertSame('completed', $instance->status);
         self::assertNull($instance->current_step_id);
         self::assertSame(
-            'waiting',
+            'skipped',
             $instance->fresh()->steps->firstWhere('workflow_step_id', $steps['c']->id)->status
         );
     }
@@ -274,7 +274,7 @@ final class WorkflowGraphRuntimeTest extends TestCase
         self::assertSame('completed', $instance->status);
         self::assertNull($instance->current_step_id);
         self::assertSame(
-            'waiting',
+            'skipped',
             $instance->fresh()->steps->firstWhere('workflow_step_id', $steps['b']->id)->status
         );
 
@@ -282,6 +282,51 @@ final class WorkflowGraphRuntimeTest extends TestCase
         $manual = $this->approve($manual, $actor, $employee, 'big_amount');
 
         self::assertSame($this->stepId($manual, $steps['b']), (int) $manual->current_step_id);
+    }
+
+
+    /**
+     * مرحلهٔ شاخهٔ انتخاب‌نشده همان گام «رد شد» می‌گیرد، نه بعد از پایان گردش،
+     * تا در روند گردشِ مرحلهٔ جاری هم دیده شود.
+     */
+    public function test_steps_on_the_unchosen_branch_are_skipped_while_the_chosen_one_waits(): void
+    {
+        [$workflow, $actor, $employee, $steps] = $this->fixture();
+
+        $start = $this->node($workflow, 'start', 'start', null);
+        $nodeA = $this->node($workflow, 'step-a', 'approval', $steps['a']->id);
+        $nodeB = $this->node($workflow, 'step-b', 'approval', $steps['b']->id);
+        $nodeC = $this->node($workflow, 'step-c', 'approval', $steps['c']->id);
+        $end = $this->node($workflow, 'end', 'end', null);
+
+        /* A دست مستقیم به C می‌رود؛ B شاخهٔ فرعی است که به C می‌پیوندد. */
+        $this->edge($workflow, $start, $nodeA, 10);
+        $this->edge($workflow, $nodeA, $nodeC, 20);
+        $this->edge($workflow, $nodeA, $nodeB, 30, 'extra', 'مسیر فرعی');
+        $this->edge($workflow, $nodeB, $nodeC, 40);
+        $this->edge($workflow, $nodeC, $end, 50);
+
+        $instance = $this->start($workflow, $actor, $employee);
+        $instance = $this->approve($instance, $actor, $employee);
+
+        $fresh = $instance->fresh(['steps']);
+
+        self::assertSame(
+            'skipped',
+            $fresh->steps->firstWhere('workflow_step_id', $steps['b']->id)->status
+        );
+        self::assertSame(
+            'pending',
+            $fresh->steps->firstWhere('workflow_step_id', $steps['c']->id)->status
+        );
+
+        $stepC = $fresh->steps->firstWhere('workflow_step_id', $steps['c']->id);
+
+        $this->actingAs($actor)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->get(route('approvals.show', $stepC))
+            ->assertOk()
+            ->assertSee('رد شد');
     }
 
 
@@ -317,7 +362,7 @@ final class WorkflowGraphRuntimeTest extends TestCase
 
         self::assertSame('completed', $half->status);
         self::assertSame(
-            'waiting',
+            'skipped',
             $half->fresh()->steps->firstWhere('workflow_step_id', $steps['b']->id)->status
         );
     }

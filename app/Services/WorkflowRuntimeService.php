@@ -509,6 +509,12 @@ final class WorkflowRuntimeService
                     );
 
 
+                $this->skipUnreachableSteps(
+                    $instance,
+                    $nextStep
+                );
+
+
                 if ($nextStep === null) {
 
                     $instance->update([
@@ -1053,10 +1059,73 @@ final class WorkflowRuntimeService
     }
 
 
+        /**
+     * مراحل مسیر انتخاب‌نشده پس از پایان گردش دیگر اجرا نمی‌شوند.
+     *
+     * بدون این کار برای همیشه «در انتظار» می‌مانند و کارتابل و روند
+     * گردش، مرحله‌ای را نشان می‌دهد که هیچ‌وقت اجرا نمی‌شود.
+     */
+    private function skipWaitingSteps(WorkflowInstance $instance, array $keepStepIds = []): void
+    {
+        WorkflowInstanceStep::query()
+            ->where('workflow_instance_id', $instance->id)
+            ->where('status', 'waiting')
+            ->when($keepStepIds !== [], fn ($query) => $query->whereNotIn('id', $keepStepIds))
+            ->update(['status' => 'skipped']);
+    }
+
+
+    /**
+     * مراحلی که از گام بعدی قابل دسترسی نیستند، روی شاخهٔ انتخاب‌نشده‌اند.
+     *
+     * بدون گراف یا با بوم ناقص، ترتیب خطی ممکن است هر مرحله را برساند؛ پس
+     * هیچ مرحله‌ای رد نمی‌شود.
+     */
+    private function skipUnreachableSteps(
+        WorkflowInstance $instance,
+        ?WorkflowInstanceStep $nextStep
+    ): void {
+
+        if ($nextStep === null) {
+            $this->skipWaitingSteps($instance);
+
+            return;
+        }
+
+
+        if (!$this->instanceGraphService->coversAllSteps($instance)) {
+            return;
+        }
+
+
+        $keepStepIds =
+            $this->instanceGraphService
+                ->reachableStepIds(
+                    $instance,
+                    (int) $nextStep->id
+                );
+
+
+        if ($keepStepIds === []) {
+            return;
+        }
+
+
+        $this->skipWaitingSteps(
+            $instance,
+            $keepStepIds
+        );
+    }
+
+
     private function finishCompleted(
         WorkflowInstance $instance,
         WorkflowInstanceStep $lastStep
     ): WorkflowInstance {
+
+        $this->skipWaitingSteps($instance);
+
+
         $instance->update([
             'status' => 'completed',
             'current_step_id' => null,

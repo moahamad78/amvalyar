@@ -1312,6 +1312,12 @@ $actionLabels = [
                                             جاری
                                         </span>
 
+                                    @elseif($runtimeStep->status === 'skipped')
+
+                                        <span class="badge bg-secondary" title="این شاخه انتخاب نشد و مرحله اجرا نشد">
+                                            رد شد
+                                        </span>
+
                                     @elseif($runtimeStep->status === 'rejected')
 
                                         <span class="badge bg-danger">
@@ -1320,7 +1326,7 @@ $actionLabels = [
 
                                     @else
 
-                                        <span class="badge bg-secondary">
+                                        <span class="badge bg-light text-dark">
                                             در انتظار
                                         </span>
 
