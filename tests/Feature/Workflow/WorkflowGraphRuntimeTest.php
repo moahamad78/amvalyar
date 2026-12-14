@@ -16,6 +16,7 @@ use App\Models\WorkflowGraphNode;
 use App\Models\WorkflowInstance;
 use App\Models\WorkflowInstanceEdge;
 use App\Models\WorkflowInstanceNode;
+use App\Models\WorkflowInstanceStep;
 use App\Models\WorkflowStep;
 use App\Services\WorkflowInstanceGraphService;
 use App\Services\WorkflowRuntimeService;
@@ -477,21 +478,13 @@ final class WorkflowGraphRuntimeTest extends TestCase
 
         $fresh = $instance->fresh(['steps']);
 
-        self::assertSame(
-            'pending',
-            $fresh->steps->firstWhere('workflow_step_id', $steps['b']->id)->status
-        );
-        self::assertSame(
-            'skipped',
-            $fresh->steps->firstWhere('workflow_step_id', $steps['c']->id)->status
-        );
-
-        $stepB = $fresh->steps->firstWhere('workflow_step_id', $steps['b']->id);
+        self::assertSame('pending', $this->step($fresh, $steps['b'])->status);
+        self::assertSame('skipped', $this->step($fresh, $steps['c'])->status);
 
         /* رد مرحلهٔ B از کارتابل، مرحلهٔ قبلی را برمی‌گرداند. */
         $this->actingAs($actor)
             ->withoutMiddleware(EnsureActiveLoginSession::class)
-            ->post(route('approvals.act', $stepB), [
+            ->post(route('approvals.act', $this->step($fresh, $steps['b'])), [
                 'action' => 'reject',
                 'comment' => 'رد آزمون',
             ])
@@ -500,31 +493,20 @@ final class WorkflowGraphRuntimeTest extends TestCase
         $fresh = $instance->fresh(['steps']);
 
         self::assertSame($this->stepId($fresh, $steps['a']), (int) $fresh->current_step_id);
-        self::assertSame(
-            'pending',
-            $fresh->steps->firstWhere('workflow_step_id', $steps['a']->id)->status
-        );
-        self::assertSame(
-            'waiting',
-            $fresh->steps->firstWhere('workflow_step_id', $steps['b']->id)->status
-        );
-        self::assertSame(
-            'waiting',
-            $fresh->steps->firstWhere('workflow_step_id', $steps['c']->id)->status
-        );
-
-        $stepA = $fresh->steps->firstWhere('workflow_step_id', $steps['a']->id);
+        self::assertSame('pending', $this->step($fresh, $steps['a'])->status);
+        self::assertSame('waiting', $this->step($fresh, $steps['b'])->status);
+        self::assertSame('waiting', $this->step($fresh, $steps['c'])->status);
 
         /* شاخهٔ انتخاب‌نشده حالا دوباره در فرم مرحلهٔ A دیده می‌شود. */
         $this->actingAs($actor)
             ->withoutMiddleware(EnsureActiveLoginSession::class)
-            ->get(route('approvals.show', $stepA))
+            ->get(route('approvals.show', $this->step($fresh, $steps['a'])))
             ->assertOk()
             ->assertSee('شاخهٔ دوم');
 
         $this->actingAs($actor)
             ->withoutMiddleware(EnsureActiveLoginSession::class)
-            ->post(route('approvals.act', $stepA), [
+            ->post(route('approvals.act', $this->step($fresh, $steps['a'])), [
                 'action' => 'approve',
                 'transition_key' => 'branch-1',
             ])
@@ -532,27 +514,19 @@ final class WorkflowGraphRuntimeTest extends TestCase
 
         $fresh = $instance->fresh(['steps']);
 
-        self::assertSame(
-            'skipped',
-            $fresh->steps->firstWhere('workflow_step_id', $steps['b']->id)->status
-        );
-        self::assertSame(
-            'pending',
-            $fresh->steps->firstWhere('workflow_step_id', $steps['c']->id)->status
-        );
-
-        $stepC = $fresh->steps->firstWhere('workflow_step_id', $steps['c']->id);
+        self::assertSame('skipped', $this->step($fresh, $steps['b'])->status);
+        self::assertSame('pending', $this->step($fresh, $steps['c'])->status);
 
         /* مرحلهٔ بازگشته صفحهٔ اقدام دارد و گردش با آن تکمیل می‌شود. */
         $this->actingAs($actor)
             ->withoutMiddleware(EnsureActiveLoginSession::class)
-            ->get(route('approvals.show', $stepC))
+            ->get(route('approvals.show', $this->step($fresh, $steps['c'])))
             ->assertOk()
             ->assertSee('تأیید و ارسال به مرحله بعد');
 
         $this->actingAs($actor)
             ->withoutMiddleware(EnsureActiveLoginSession::class)
-            ->post(route('approvals.act', $stepC), [
+            ->post(route('approvals.act', $this->step($fresh, $steps['c'])), [
                 'action' => 'approve',
             ])
             ->assertRedirect(route('approvals.index'));
@@ -680,14 +654,21 @@ final class WorkflowGraphRuntimeTest extends TestCase
     }
 
 
+    private function step(
+        WorkflowInstance $instance,
+        WorkflowStep $step
+    ): WorkflowInstanceStep {
+
+        return $instance->steps->firstWhere('workflow_step_id', $step->id);
+    }
+
+
     private function stepId(
         WorkflowInstance $instance,
         WorkflowStep $step
     ): int {
 
-        return (int) $instance->steps
-            ->firstWhere('workflow_step_id', $step->id)
-            ->id;
+        return (int) $this->step($instance, $step)->id;
     }
 
 
