@@ -81,7 +81,12 @@ final class WorkflowGraphController extends Controller
             request: $request
         );
 
-        return response()->json(['ok' => true, 'edge_id' => $edge->id]);
+        return response()->json([
+            'ok' => true,
+            'edge_id' => $edge->id,
+            'transition_key' => $edge->transition_key,
+            'auto_branch_key' => $edge->transition_key !== 'default',
+        ]);
     }
 
     public function updateEdge(

@@ -144,17 +144,50 @@ final class WorkflowGraphDesignerService
             ]);
         }
 
+        /*
+         * هر گره فقط یک یال default دارد. یال دومی که default می‌گرفت در زمان
+         * انتخاب مسیر بی‌صدا نادیده می‌ماند؛ پس از همان لحظهٔ اتصال کلید شاخهٔ
+         * آزاد می‌گیرد تا شاخهٔ واقعی باشد و کاربر آن را ببیند.
+         */
+        $existingKeys = $workflow->graphEdges()
+            ->where('source_node_id', $source->id)
+            ->pluck('transition_key')
+            ->map(fn (mixed $key): string => trim((string) $key))
+            ->all();
+
+        $transitionKey = in_array('default', $existingKeys, true)
+            ? $this->freeBranchKey($existingKeys)
+            : 'default';
+
         return $workflow->graphEdges()->firstOrCreate(
             [
                 'source_node_id' => $source->id,
                 'target_node_id' => $target->id,
-                'transition_key' => 'default',
+                'transition_key' => $transitionKey,
             ],
             [
                 'sort_order' => ((int) $workflow->graphEdges()->max('sort_order')) + 10,
                 'is_active' => true,
             ]
         );
+    }
+
+    /**
+     * نخستین کلید شاخهٔ آزاد برای یالی که default را از دست داده است.
+     *
+     * @param list<string> $existingKeys
+     */
+    private function freeBranchKey(array $existingKeys): string
+    {
+        for ($index = 1; $index < 100; $index++) {
+            $candidate = 'branch-'.$index;
+
+            if (!in_array($candidate, $existingKeys, true)) {
+                return $candidate;
+            }
+        }
+
+        return 'branch-'.bin2hex(random_bytes(3));
     }
 
     private function pathExists(Workflow $workflow, int $from, int $to): bool

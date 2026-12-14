@@ -74,7 +74,11 @@ final class WorkflowGraphEdgeEndpointTest extends TestCase
         $nodeC = $this->node($workflow, 'step-c', $steps['c']->id);
 
         $branch = $this->connect($workflow, $nodeA, $nodeB);
+        /* یال دوم از همان گره با کلید شاخه ساخته می‌شود، نه default دومی. */
         $otherBranch = $this->connect($workflow, $nodeA, $nodeC);
+
+        self::assertSame('default', $branch->fresh()->transition_key);
+        self::assertSame('branch-1', $otherBranch->fresh()->transition_key);
 
         $this->actingAs($actor)
             ->withoutMiddleware(EnsureActiveLoginSession::class)
@@ -98,7 +102,7 @@ final class WorkflowGraphEdgeEndpointTest extends TestCase
             ->assertStatus(422)
             ->assertJsonValidationErrors('transition_key');
 
-        self::assertSame('default', $otherBranch->fresh()->transition_key);
+        self::assertSame('branch-1', $otherBranch->fresh()->transition_key);
 
         $this->actingAs($actor)
             ->withoutMiddleware(EnsureActiveLoginSession::class)
@@ -109,7 +113,7 @@ final class WorkflowGraphEdgeEndpointTest extends TestCase
             ->assertStatus(422)
             ->assertJsonValidationErrors('transition_key');
 
-        self::assertSame('default', $otherBranch->fresh()->transition_key);
+        self::assertSame('branch-1', $otherBranch->fresh()->transition_key);
     }
 
 

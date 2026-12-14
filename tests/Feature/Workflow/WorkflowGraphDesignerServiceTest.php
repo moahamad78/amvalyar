@@ -79,7 +79,9 @@ final class WorkflowGraphDesignerServiceTest extends TestCase
         $startNode = $workflow->graphNodes()->where('node_key', 'start')->firstOrFail();
 
         // A design-time shortcut from the start node is not a cycle, so it is
-        // persisted like any other drawn connection.
+        // persisted like any other drawn connection. The start node already
+        // owns the default edge, so the shortcut must get its own branch key
+        // instead of becoming a second, silently ignored default.
         $edge = $designer->connectNodes($workflow, $startNode->id, $secondNode->id);
 
         self::assertDatabaseHas('workflow_graph_edges', [
@@ -87,7 +89,13 @@ final class WorkflowGraphDesignerServiceTest extends TestCase
             'workflow_id' => $workflow->id,
             'source_node_id' => $startNode->id,
             'target_node_id' => $secondNode->id,
+            'transition_key' => 'branch-1',
         ]);
+
+        $endNode = $workflow->graphNodes()->where('node_key', 'end')->firstOrFail();
+        $nextEdge = $designer->connectNodes($workflow, $startNode->id, $endNode->id);
+
+        self::assertSame('branch-2', $nextEdge->transition_key);
 
         // Connecting back the other way would close first -> second -> first.
         $this->expectException(ValidationException::class);

@@ -309,6 +309,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  async function changeEdge(url,method,body=null){
    const response=await fetch(url,{method,headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':csrf},body:body?JSON.stringify(body):null});
    if(!response.ok){const error=await response.json().catch(()=>null);throw new Error(error?.message||'تغییر اتصال ذخیره نشد.');}
+   return response.json().catch(()=>null);
  }
  const edgeInspector=document.getElementById('graph-edge-inspector'),edgeKey=document.getElementById('graph-edge-transition'),edgeLabel=document.getElementById('graph-edge-label'),edgeConditionField=document.getElementById('graph-edge-condition-field'),edgeConditionOperator=document.getElementById('graph-edge-condition-operator'),edgeConditionValue=document.getElementById('graph-edge-condition-value');
  let selectedEdge=null;function distanceToPath(path,point){const length=path.getTotalLength();if(!length)return Infinity;const steps=Math.max(24,Math.min(400,Math.round(length/4)));let best=Infinity;for(let i=0;i<=steps;i++){const p=path.getPointAtLength(length*i/steps),distance=Math.hypot(p.x-point.x,p.y-point.y);if(distance<best)best=distance}return best}function edgeAtPoint(event){const stack=document.elementsFromPoint(event.clientX,event.clientY),top=stack[0];if(top&&top.closest&&(top.closest('.workflow-graph-node')||top.closest('.graph-edge-inspector')))return null;const point=worldPoint(event),candidates=new Map();stack.forEach(element=>{if(!element.closest)return;const hit=element.closest('.workflow-graph-edge-hit'),visual=element.closest('.workflow-graph-edge');if(!hit&&!visual)return;const path=visual||edges.querySelector(`.workflow-graph-edge[data-edge-id="${hit.dataset.hitFor}"]`);if(path&&!candidates.has(path))candidates.set(path,distanceToPath(path,point))});if(!candidates.size)return null;return [...candidates.entries()].sort((first,second)=>first[1]-second[1])[0][0]}
@@ -424,7 +425,7 @@ document.addEventListener('workflow:step-panel-open',()=>{if(edgeInspector&&!edg
    }
    if(input&&editable&&connectionFrom){
      const target=input.closest('.workflow-graph-node');
-     try{await changeEdge(world.dataset.edgeUrl,'POST',{source_node_id:Number(connectionFrom.dataset.graphNodeId),target_node_id:Number(target.dataset.graphNodeId)});window.location.reload()}catch(error){alert(error.message);if(saveState)saveState.textContent='اتصال ذخیره نشد';}
+     try{const result=await changeEdge(world.dataset.edgeUrl,'POST',{source_node_id:Number(connectionFrom.dataset.graphNodeId),target_node_id:Number(target.dataset.graphNodeId)});if(result?.auto_branch_key)alert(`این گره یک مسیر پیش‌فرض دارد؛ اتصال جدید با کلید شاخهٔ «${result.transition_key}» ذخیره شد. برای برچسب یا شرط، روی همان خط بزنید.`);window.location.reload()}catch(error){alert(error.message);if(saveState)saveState.textContent='اتصال ذخیره نشد';}
      finally{world.querySelectorAll('.connection-source').forEach(node=>node.classList.remove('connection-source'));connectionFrom=null;}
    }
  });
