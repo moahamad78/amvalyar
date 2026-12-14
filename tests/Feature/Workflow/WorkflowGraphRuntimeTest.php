@@ -448,6 +448,123 @@ final class WorkflowGraphRuntimeTest extends TestCase
 
 
     /**
+     * سناریوی کامل از کارتابل: شاخهٔ انتخاب‌نشده «رد شد»، «رد درخواست» مرحله را
+     * به مرحلهٔ قبل برمی‌گرداند، شاخه دوباره «در انتظار» می‌شود، با انتخاب دوباره
+     * فعل می‌شود و گردش تکمیل می‌شود.
+     */
+    public function test_a_rejected_step_reopens_the_skipped_branch_and_the_workflow_can_finish(): void
+    {
+        [$workflow, $actor, $employee, $steps] = $this->fixture();
+
+        /* B مرحله‌ای است که «رد درخواست» را به مرحلهٔ قبل برمی‌گرداند. */
+        $steps['b']->update(['rejection_action' => 'return_previous']);
+
+        $start = $this->node($workflow, 'start', 'start', null);
+        $nodeA = $this->node($workflow, 'step-a', 'approval', $steps['a']->id);
+        $nodeB = $this->node($workflow, 'step-b', 'approval', $steps['b']->id);
+        $nodeC = $this->node($workflow, 'step-c', 'approval', $steps['c']->id);
+        $end = $this->node($workflow, 'end', 'end', null);
+
+        /* مسیر پیش‌فرض A→B؛ شاخهٔ دوم A→C. */
+        $this->edge($workflow, $start, $nodeA, 10);
+        $this->edge($workflow, $nodeA, $nodeB, 20);
+        $this->edge($workflow, $nodeA, $nodeC, 30, 'branch-1', 'شاخهٔ دوم');
+        $this->edge($workflow, $nodeB, $end, 40);
+        $this->edge($workflow, $nodeC, $end, 50);
+
+        $instance = $this->start($workflow, $actor, $employee);
+        $instance = $this->approve($instance, $actor, $employee);
+
+        $fresh = $instance->fresh(['steps']);
+
+        self::assertSame(
+            'pending',
+            $fresh->steps->firstWhere('workflow_step_id', $steps['b']->id)->status
+        );
+        self::assertSame(
+            'skipped',
+            $fresh->steps->firstWhere('workflow_step_id', $steps['c']->id)->status
+        );
+
+        $stepB = $fresh->steps->firstWhere('workflow_step_id', $steps['b']->id);
+
+        /* رد مرحلهٔ B از کارتابل، مرحلهٔ قبلی را برمی‌گرداند. */
+        $this->actingAs($actor)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->post(route('approvals.act', $stepB), [
+                'action' => 'reject',
+                'comment' => 'رد آزمون',
+            ])
+            ->assertRedirect(route('approvals.index'));
+
+        $fresh = $instance->fresh(['steps']);
+
+        self::assertSame($this->stepId($fresh, $steps['a']), (int) $fresh->current_step_id);
+        self::assertSame(
+            'pending',
+            $fresh->steps->firstWhere('workflow_step_id', $steps['a']->id)->status
+        );
+        self::assertSame(
+            'waiting',
+            $fresh->steps->firstWhere('workflow_step_id', $steps['b']->id)->status
+        );
+        self::assertSame(
+            'waiting',
+            $fresh->steps->firstWhere('workflow_step_id', $steps['c']->id)->status
+        );
+
+        $stepA = $fresh->steps->firstWhere('workflow_step_id', $steps['a']->id);
+
+        /* شاخهٔ انتخاب‌نشده حالا دوباره در فرم مرحلهٔ A دیده می‌شود. */
+        $this->actingAs($actor)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->get(route('approvals.show', $stepA))
+            ->assertOk()
+            ->assertSee('شاخهٔ دوم');
+
+        $this->actingAs($actor)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->post(route('approvals.act', $stepA), [
+                'action' => 'approve',
+                'transition_key' => 'branch-1',
+            ])
+            ->assertRedirect(route('approvals.index'));
+
+        $fresh = $instance->fresh(['steps']);
+
+        self::assertSame(
+            'skipped',
+            $fresh->steps->firstWhere('workflow_step_id', $steps['b']->id)->status
+        );
+        self::assertSame(
+            'pending',
+            $fresh->steps->firstWhere('workflow_step_id', $steps['c']->id)->status
+        );
+
+        $stepC = $fresh->steps->firstWhere('workflow_step_id', $steps['c']->id);
+
+        /* مرحلهٔ بازگشته صفحهٔ اقدام دارد و گردش با آن تکمیل می‌شود. */
+        $this->actingAs($actor)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->get(route('approvals.show', $stepC))
+            ->assertOk()
+            ->assertSee('تأیید و ارسال به مرحله بعد');
+
+        $this->actingAs($actor)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->post(route('approvals.act', $stepC), [
+                'action' => 'approve',
+            ])
+            ->assertRedirect(route('approvals.index'));
+
+        $fresh = $instance->fresh(['steps']);
+
+        self::assertSame('completed', $fresh->status);
+        self::assertNull($fresh->current_step_id);
+    }
+
+
+    /**
      * start → A → (default: پایان) و (شاخهٔ شرطی: B) → پایان
      *
      * @param array{a: WorkflowStep, b: WorkflowStep, c: WorkflowStep} $steps
