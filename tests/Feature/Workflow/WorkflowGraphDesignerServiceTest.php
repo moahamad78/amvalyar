@@ -90,12 +90,14 @@ final class WorkflowGraphDesignerServiceTest extends TestCase
             'source_node_id' => $startNode->id,
             'target_node_id' => $secondNode->id,
             'transition_key' => 'branch-1',
+            'label' => 'شاخهٔ 1',
         ]);
 
         $endNode = $workflow->graphNodes()->where('node_key', 'end')->firstOrFail();
         $nextEdge = $designer->connectNodes($workflow, $startNode->id, $endNode->id);
 
         self::assertSame('branch-2', $nextEdge->transition_key);
+        self::assertSame('شاخهٔ 2', $nextEdge->label);
 
         // Connecting back the other way would close first -> second -> first.
         $this->expectException(ValidationException::class);

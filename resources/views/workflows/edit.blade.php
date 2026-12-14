@@ -64,7 +64,7 @@
 /* مختصات گره‌ها از چپ شمرده می‌شوند؛ کادر بوم باید LTR باشد تا مبدأ در لبهٔ چپ بیفتد و محتوا در صفحهٔ RTL به راست نلغزد. */
 .workflow-graph-viewport{direction:ltr}.workflow-graph-node,.graph-edge-inspector{direction:rtl}
 /* پنل تنظیم اتصال: اندازهٔ ثابت و جدا از zoom بوم؛ ارتفاع به کادر بوم و پنجره محدود می‌شود، دکمه‌ها بیرون از ناحیهٔ اسکرول می‌مانند و پنل با نوار عنوان جابه‌جا یا جمع می‌شود. */
-.graph-edge-inspector{position:absolute;top:14px;right:14px;z-index:6;display:flex;width:300px;max-height:min(calc(100% - 28px),calc(100vh - 28px))}.graph-edge-inspector>.card{flex:1 1 auto;min-height:0}.graph-edge-inspector-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;cursor:grab;user-select:none;touch-action:none}.graph-edge-inspector.is-dragging .graph-edge-inspector-head{cursor:grabbing}.graph-edge-inspector-tools{display:flex;align-items:center;gap:6px}.graph-edge-inspector-toggle{display:grid;place-items:center;width:22px;height:22px;padding:0;border:1px solid var(--wf-line);border-radius:6px;background:transparent;color:#dbeafe;font-size:13px;line-height:1}.graph-edge-inspector-toggle:hover{border-color:var(--wf-primary);color:#7dd3fc}.graph-edge-inspector-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}.graph-edge-inspector-actions{display:flex;gap:8px;flex:0 0 auto;margin-top:10px;padding-top:10px;border-top:1px solid var(--wf-line)}.graph-edge-inspector.is-collapsed .graph-edge-inspector-scroll,.graph-edge-inspector.is-collapsed .graph-edge-inspector-actions{display:none}
+.graph-edge-inspector{position:absolute;top:14px;right:14px;z-index:6;display:flex;width:300px;max-height:min(calc(100% - 28px),calc(100vh - 28px))}.graph-edge-inspector>.card{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}.graph-edge-inspector-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;cursor:grab;user-select:none;touch-action:none}.graph-edge-inspector.is-dragging .graph-edge-inspector-head{cursor:grabbing}.graph-edge-inspector-tools{display:flex;align-items:center;gap:6px}.graph-edge-inspector-toggle{display:grid;place-items:center;width:22px;height:22px;padding:0;border:1px solid var(--wf-line);border-radius:6px;background:transparent;color:#dbeafe;font-size:13px;line-height:1}.graph-edge-inspector-toggle:hover{border-color:var(--wf-primary);color:#7dd3fc}.graph-edge-inspector-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}.graph-edge-conditions{max-height:210px;overflow-y:auto;overscroll-behavior:contain;padding-right:2px}.graph-edge-inspector-actions{display:flex;gap:8px;flex:0 0 auto;margin-top:10px;padding-top:10px;border-top:1px solid var(--wf-line)}.graph-edge-inspector.is-collapsed .graph-edge-inspector-scroll,.graph-edge-inspector.is-collapsed .graph-edge-inspector-actions{display:none}
 /* پنل مرحله روی خود بوم: همان فرم مرحله برای ویرایش گره بدون ترک مسیر بصری، با همان رفتار کشیدن/جمع‌شدن پنل اتصال. */
 .graph-step-panel{position:absolute;top:14px;left:14px;z-index:5;display:flex;width:300px;max-height:min(calc(100% - 28px),calc(100vh - 28px));direction:rtl}
 .graph-step-panel>.card{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
@@ -361,7 +361,16 @@ document.addEventListener('DOMContentLoaded',()=>{
    renderConditionRows(conditions);
    edgeInspector.classList.remove('d-none');
    restoreEdgeInspectorState();
+   fitEdgeInspector();
  }
+ /* پنل بلندتر از فضای دیده رو نمی‌شود: بلندی‌اش به فاصلهٔ تا پایین پنجره محدود می‌شود تا دکمهٔ ذخیره همیشه در دید بماند. */
+ function fitEdgeInspector(){
+   if(!edgeInspector||edgeInspector.classList.contains('d-none'))return;
+   const box=viewport.getBoundingClientRect(),top=parseFloat(edgeInspector.style.top)||0;
+   const available=Math.round(window.innerHeight-(box.top+top)-14);
+   edgeInspector.style.maxHeight=Math.max(260,Math.min(Math.round(box.height-28),available))+'px';
+ }
+ window.addEventListener('resize',fitEdgeInspector);
  function closeEdgeInspector(){
    edgeInspector?.classList.add('d-none');
    selectedEdge?.classList.remove('selected');
@@ -426,7 +435,7 @@ document.addEventListener('workflow:step-panel-open',()=>{if(edgeInspector&&!edg
    ['pointerup','pointercancel'].forEach(type=>head.addEventListener(type,()=>{
      if(!drag)return;
      const moved=drag.moved;drag=null;edgeInspector.classList.remove('is-dragging');
-     if(moved)saveInspectorPrefs({left:parseFloat(edgeInspector.style.left)||0,top:parseFloat(edgeInspector.style.top)||0});
+     if(moved){saveInspectorPrefs({left:parseFloat(edgeInspector.style.left)||0,top:parseFloat(edgeInspector.style.top)||0});fitEdgeInspector()}
    }));
  })();
  document.getElementById('graph-edge-save')?.addEventListener('click',async()=>{

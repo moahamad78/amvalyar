@@ -147,7 +147,7 @@
                             <input id="graph-edge-label" class="form-control form-control-sm" maxlength="120" placeholder="مثلاً ارجاع به کارشناس">
                             <hr class="my-3">
                             <div class="form-text mb-1">شرط عبور خودکار (اختیاری)</div>
-                            <div id="graph-edge-conditions"></div>
+                            <div class="graph-edge-conditions" id="graph-edge-conditions"></div>
                             <button type="button" class="btn btn-outline-secondary btn-sm w-100" id="graph-edge-add-condition">افزودن شرط</button>
                             <div class="form-text mb-2">اگر همهٔ شرط‌ها با context درخواست بخوانند، این شاخه بدون انتخاب دستی انتخاب می‌شود. شرطی که فیلدش خالی باشد نوشته نمی‌شود.</div>
                             <template id="graph-edge-condition-template">

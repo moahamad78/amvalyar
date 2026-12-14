@@ -159,6 +159,11 @@ final class WorkflowGraphDesignerService
             ? $this->freeBranchKey($existingKeys)
             : 'default';
 
+        /* برچسب دکمهٔ تأیید به فارسی می‌آید؛ وگرنه کارتابل همان کلید لاتین را نشان می‌داد. */
+        $autoLabel = $transitionKey === 'default'
+            ? null
+            : 'شاخهٔ '.substr($transitionKey, strlen('branch-'));
+
         return $workflow->graphEdges()->firstOrCreate(
             [
                 'source_node_id' => $source->id,
@@ -166,6 +171,7 @@ final class WorkflowGraphDesignerService
                 'transition_key' => $transitionKey,
             ],
             [
+                'label' => $autoLabel,
                 'sort_order' => ((int) $workflow->graphEdges()->max('sort_order')) + 10,
                 'is_active' => true,
             ]
