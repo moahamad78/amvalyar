@@ -105,6 +105,11 @@ final class WorkflowGraphController extends Controller
             'conditions.field' => ['nullable', 'string', 'max:120'],
             'conditions.operator' => ['nullable', 'string', Rule::in(WorkflowConditionEvaluator::OPERATORS)],
             'conditions.value' => ['nullable'],
+            'conditions.all' => ['nullable', 'array', 'max:10'],
+            'conditions.all.*' => ['array'],
+            'conditions.all.*.field' => ['nullable', 'string', 'max:120'],
+            'conditions.all.*.operator' => ['nullable', 'string', Rule::in(WorkflowConditionEvaluator::OPERATORS)],
+            'conditions.all.*.value' => ['nullable'],
         ]);
 
         $updated = $designer->updateEdge(

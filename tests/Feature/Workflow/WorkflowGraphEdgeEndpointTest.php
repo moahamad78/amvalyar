@@ -225,6 +225,75 @@ final class WorkflowGraphEdgeEndpointTest extends TestCase
     }
 
 
+    public function test_several_and_conditions_on_one_edge_are_saved_through_the_endpoint(): void
+    {
+        [$workflow, $actor, $employee, $steps] = $this->fixture();
+
+        $nodeA = $this->node($workflow, 'step-a', $steps['a']->id);
+        $nodeB = $this->node($workflow, 'step-b', $steps['b']->id);
+
+        $edge = $this->connect($workflow, $nodeA, $nodeB);
+
+        $this->actingAs($actor)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->patchJson(
+                route('workflows.graph.edges.update', [$workflow, $edge->id]),
+                [
+                    'transition_key' => 'big_central',
+                    'conditions' => [
+                        'all' => [
+                            ['field' => 'amount', 'operator' => 'greater_than', 'value' => '1000'],
+                            ['field' => 'warehouse', 'operator' => 'equals', 'value' => ' central '],
+                        ],
+                    ],
+                ]
+            )
+            ->assertOk()
+            ->assertJsonPath('conditions.all.1.field', 'warehouse');
+
+        self::assertSame(
+            ['all' => [
+                ['field' => 'amount', 'operator' => 'greater_than', 'value' => '1000'],
+                ['field' => 'warehouse', 'operator' => 'equals', 'value' => 'central'],
+            ]],
+            $edge->fresh()->conditions
+        );
+
+        /* ردیفی که فیلدش خالی است نوشته نمی‌شود؛ اگر یک ردیف بماند، شرط تک‌قاعده می‌شود. */
+        $this->actingAs($actor)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->patchJson(
+                route('workflows.graph.edges.update', [$workflow, $edge->id]),
+                [
+                    'transition_key' => 'big_central',
+                    'conditions' => [
+                        'all' => [
+                            ['field' => 'warehouse', 'operator' => 'equals', 'value' => 'central'],
+                            ['field' => '', 'operator' => 'equals', 'value' => ''],
+                        ],
+                    ],
+                ]
+            )
+            ->assertOk();
+
+        self::assertSame(
+            ['field' => 'warehouse', 'operator' => 'equals', 'value' => 'central'],
+            $edge->fresh()->conditions
+        );
+
+        /* عملگر بدون مقدار نباید بی‌صدا ذخیره شود. */
+        $this->actingAs($actor)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->patchJson(
+                route('workflows.graph.edges.update', [$workflow, $edge->id]),
+                ['conditions' => ['all' => [['field' => 'amount', 'operator' => 'greater_than', 'value' => '']]]]
+            )
+            ->assertStatus(422);
+
+        self::assertSame('big_central', $edge->fresh()->transition_key);
+    }
+
+
     /**
      * ویرایش برچسب یا کلید شاخه از کلاینتی که کلید conditions را نمی‌فرستد
      * نباید شرط ذخیره‌شده را بی‌صدا پاک کند؛ پاک‌کردن فقط با null صریح است.

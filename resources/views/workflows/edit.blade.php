@@ -311,7 +311,41 @@ document.addEventListener('DOMContentLoaded',()=>{
    if(!response.ok){const error=await response.json().catch(()=>null);throw new Error(error?.message||'تغییر اتصال ذخیره نشد.');}
    return response.json().catch(()=>null);
  }
- const edgeInspector=document.getElementById('graph-edge-inspector'),edgeKey=document.getElementById('graph-edge-transition'),edgeLabel=document.getElementById('graph-edge-label'),edgeConditionField=document.getElementById('graph-edge-condition-field'),edgeConditionOperator=document.getElementById('graph-edge-condition-operator'),edgeConditionValue=document.getElementById('graph-edge-condition-value');
+ const edgeInspector=document.getElementById('graph-edge-inspector'),edgeKey=document.getElementById('graph-edge-transition'),edgeLabel=document.getElementById('graph-edge-label'),edgeConditions=document.getElementById('graph-edge-conditions'),edgeConditionTemplate=document.getElementById('graph-edge-condition-template');
+ /* هر شرط یک ردیف است؛ همهٔ ردیف‌ها «و» هستند و در قالب {all:[...]} ذخیره می‌شوند. */
+ const edgeOperators=['equals','not_equals','greater_than','greater_than_or_equal','less_than','less_than_or_equal','exists','empty'];
+ function addConditionRow(rule={}){
+   if(!edgeConditions||!edgeConditionTemplate)return null;
+   const row=edgeConditionTemplate.content.firstElementChild.cloneNode(true);
+   row.querySelector('[data-condition-field]').value=rule.field||'';
+   row.querySelector('[data-condition-operator]').value=edgeOperators.includes(rule.operator)?rule.operator:'equals';
+   row.querySelector('[data-condition-value]').value=rule.value===null||rule.value===undefined?'':String(rule.value);
+   row.querySelector('.graph-edge-condition-remove').addEventListener('click',()=>{
+     if(edgeConditions.querySelectorAll('[data-condition-row]').length>1)row.remove();
+     else{row.querySelector('[data-condition-field]').value='';row.querySelector('[data-condition-value]').value=''}
+   });
+   edgeConditions.append(row);
+   return row;
+ }
+ function renderConditionRows(conditions){
+   if(!edgeConditions)return;
+   edgeConditions.innerHTML='';
+   const rules=Array.isArray(conditions?.all)?conditions.all:(conditions&&conditions.field?[conditions]:[]);
+   if(rules.length)rules.forEach(rule=>addConditionRow(rule));else addConditionRow();
+ }
+ function collectConditions(){
+   const rules=[];
+   edgeConditions?.querySelectorAll('[data-condition-row]').forEach(row=>{
+     const field=row.querySelector('[data-condition-field]').value.trim();
+     if(!field)return;
+     const operator=row.querySelector('[data-condition-operator]').value||'equals';
+     const value=row.querySelector('[data-condition-value]').value.trim();
+     if(!['exists','empty'].includes(operator)&&!value)throw new Error('برای این عملگر، مقدار شرط لازم است.');
+     rules.push({field,operator,value});
+   });
+   if(!rules.length)return null;
+   return rules.length===1?rules[0]:{all:rules};
+ }
  let selectedEdge=null;function distanceToPath(path,point){const length=path.getTotalLength();if(!length)return Infinity;const steps=Math.max(24,Math.min(400,Math.round(length/4)));let best=Infinity;for(let i=0;i<=steps;i++){const p=path.getPointAtLength(length*i/steps),distance=Math.hypot(p.x-point.x,p.y-point.y);if(distance<best)best=distance}return best}function edgeAtPoint(event){const stack=document.elementsFromPoint(event.clientX,event.clientY),top=stack[0];if(top&&top.closest&&(top.closest('.workflow-graph-node')||top.closest('.graph-edge-inspector')))return null;const point=worldPoint(event),candidates=new Map();stack.forEach(element=>{if(!element.closest)return;const hit=element.closest('.workflow-graph-edge-hit'),visual=element.closest('.workflow-graph-edge');if(!hit&&!visual)return;const path=visual||edges.querySelector(`.workflow-graph-edge[data-edge-id="${hit.dataset.hitFor}"]`);if(path&&!candidates.has(path))candidates.set(path,distanceToPath(path,point))});if(!candidates.size)return null;return [...candidates.entries()].sort((first,second)=>first[1]-second[1])[0][0]}
  function selectEdge(edge){
    /* پنل مرحله و پنل اتصال هم‌زمان باز نمی‌شوند. اگر پنل مرحله تغییر ذخیره‌نشده داشته باشد
@@ -324,9 +358,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    edgeLabel.value=edge.dataset.edgeLabel||'';
    let conditions=null;
    try{conditions=edge.dataset.conditions?JSON.parse(edge.dataset.conditions):null}catch{conditions=null}
-   edgeConditionField.value=(conditions&&conditions.field)||'';
-   edgeConditionOperator.value=(conditions&&conditions.operator)||'equals';
-   edgeConditionValue.value=conditions&&conditions.value!==null&&conditions.value!==undefined?String(conditions.value):'';
+   renderConditionRows(conditions);
    edgeInspector.classList.remove('d-none');
    restoreEdgeInspectorState();
  }
@@ -400,10 +432,12 @@ document.addEventListener('workflow:step-panel-open',()=>{if(edgeInspector&&!edg
  document.getElementById('graph-edge-save')?.addEventListener('click',async()=>{
    if(!selectedEdge)return;
    try{
-     if(!['exists','empty'].includes(edgeConditionOperator.value)&&!edgeConditionValue.value.trim()){alert('برای این عملگر، مقدار شرط لازم است.');return}await changeEdge(`${world.dataset.edgeBaseUrl}/${selectedEdge.dataset.edgeId}`,'PATCH',{transition_key:edgeKey.value.trim(),label:edgeLabel.value.trim(),conditions:edgeConditionField.value.trim()?{field:edgeConditionField.value.trim(),operator:edgeConditionOperator.value||'equals',value:edgeConditionValue.value.trim()}:null});
+     const conditions=collectConditions();
+     await changeEdge(`${world.dataset.edgeBaseUrl}/${selectedEdge.dataset.edgeId}`,'PATCH',{transition_key:edgeKey.value.trim(),label:edgeLabel.value.trim(),conditions});
      window.location.reload();
    }catch(error){alert(error.message)}
  });
+ document.getElementById('graph-edge-add-condition')?.addEventListener('click',()=>addConditionRow());
  document.getElementById('graph-edge-delete')?.addEventListener('click',async()=>{
    if(!selectedEdge||!window.confirm('این اتصال از نقشهٔ فرآیند حذف شود؟'))return;
    try{await changeEdge(`${world.dataset.edgeBaseUrl}/${selectedEdge.dataset.edgeId}`,'DELETE');window.location.reload()}catch(error){alert(error.message)}

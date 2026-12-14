@@ -281,41 +281,76 @@ final class WorkflowGraphDesignerService
      * @param array<string, mixed>|null $conditions
      * @return array{field: string, operator: string, value: mixed}|null
      */
+    /**
+     * شرط فرم بوم را به شکل استاندارد درمی‌آورد: یک قاعدهٔ {field, operator, value}
+     * یا چند قاعدهٔ «و» به شکل {all: [قاعده، ...]}. فیلد خالی یعنی آن قاعده حذف
+     * شود و اگر هیچ قاعده‌ای نماند، شرط پاک می‌شود.
+     *
+     * @param array<string, mixed>|null $conditions
+     * @return array<string, mixed>|null
+     */
     private function normalizeConditions(?array $conditions): ?array
     {
         if ($conditions === null) {
             return null;
         }
 
-        $field = trim((string) ($conditions['field'] ?? ''));
+        $rawRules = isset($conditions['all']) && is_array($conditions['all'])
+            ? $conditions['all']
+            : [$conditions];
 
-        if ($field === '') {
+        $rules = [];
+
+        foreach ($rawRules as $rule) {
+            if (!is_array($rule)) {
+                continue;
+            }
+
+            $field = trim((string) ($rule['field'] ?? ''));
+
+            if ($field === '') {
+                continue;
+            }
+
+            $operator = trim((string) ($rule['operator'] ?? ''));
+
+            if ($operator === '') {
+                $operator = 'equals';
+            }
+
+            if (!in_array($operator, WorkflowConditionEvaluator::OPERATORS, true)) {
+                throw ValidationException::withMessages([
+                    'conditions.operator' => 'عملگر شرط پشتیبانی نمی‌شود.',
+                ]);
+            }
+
+            $value = $rule['value'] ?? null;
+
+            if (is_string($value)) {
+                $value = trim($value);
+            }
+
+            if (
+                !in_array($operator, ['exists', 'empty'], true)
+                && ($value === null || $value === '')
+            ) {
+                throw ValidationException::withMessages([
+                    'conditions.value' => 'برای این عملگر، مقدار شرط لازم است.',
+                ]);
+            }
+
+            $rules[] = [
+                'field' => $field,
+                'operator' => $operator,
+                'value' => $value,
+            ];
+        }
+
+        if ($rules === []) {
             return null;
         }
 
-        $operator = trim((string) ($conditions['operator'] ?? ''));
-
-        if ($operator === '') {
-            $operator = 'equals';
-        }
-
-        if (!in_array($operator, WorkflowConditionEvaluator::OPERATORS, true)) {
-            throw ValidationException::withMessages([
-                'conditions.operator' => 'عملگر شرط پشتیبانی نمی‌شود.',
-            ]);
-        }
-
-        $value = $conditions['value'] ?? null;
-
-        if (is_string($value)) {
-            $value = trim($value);
-        }
-
-        return [
-            'field' => $field,
-            'operator' => $operator,
-            'value' => $value,
-        ];
+        return count($rules) === 1 ? $rules[0] : ['all' => $rules];
     }
 
     public function removeEdge(Workflow $workflow, int $edgeId): void

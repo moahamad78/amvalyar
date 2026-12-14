@@ -147,28 +147,35 @@
                             <input id="graph-edge-label" class="form-control form-control-sm" maxlength="120" placeholder="مثلاً ارجاع به کارشناس">
                             <hr class="my-3">
                             <div class="form-text mb-1">شرط عبور خودکار (اختیاری)</div>
-                            <label class="form-label small mb-1" for="graph-edge-condition-field">فیلد context</label>
-                            <input id="graph-edge-condition-field" class="form-control form-control-sm" maxlength="120" placeholder="مثلاً amount">
-                            <div class="row g-2 mt-1">
-                                <div class="col-6">
-                                    <label class="form-label small mb-1" for="graph-edge-condition-operator">عملگر</label>
-                                    <select id="graph-edge-condition-operator" class="form-select form-select-sm">
-                                        <option value="equals">برابر</option>
-                                        <option value="not_equals">نابرابر</option>
-                                        <option value="greater_than">بزرگ‌تر از</option>
-                                        <option value="greater_than_or_equal">بزرگ‌تر یا برابر</option>
-                                        <option value="less_than">کوچک‌تر از</option>
-                                        <option value="less_than_or_equal">کوچک‌تر یا برابر</option>
-                                        <option value="exists">مقدار دارد</option>
-                                        <option value="empty">خالی است</option>
-                                    </select>
+                            <div id="graph-edge-conditions"></div>
+                            <button type="button" class="btn btn-outline-secondary btn-sm w-100" id="graph-edge-add-condition">افزودن شرط</button>
+                            <div class="form-text mb-2">اگر همهٔ شرط‌ها با context درخواست بخوانند، این شاخه بدون انتخاب دستی انتخاب می‌شود. شرطی که فیلدش خالی باشد نوشته نمی‌شود.</div>
+                            <template id="graph-edge-condition-template">
+                                <div class="graph-edge-condition border rounded-2 p-2 mb-2" data-condition-row>
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <span class="small text-muted">شرط</span>
+                                        <button type="button" class="btn-close graph-edge-condition-remove" aria-label="حذف شرط"></button>
+                                    </div>
+                                    <input class="form-control form-control-sm mt-1" data-condition-field maxlength="120" placeholder="فیلد context، مثلاً amount" aria-label="فیلد context">
+                                    <div class="row g-2 mt-1">
+                                        <div class="col-6">
+                                            <select class="form-select form-select-sm" data-condition-operator aria-label="عملگر شرط">
+                                                <option value="equals">برابر</option>
+                                                <option value="not_equals">نابرابر</option>
+                                                <option value="greater_than">بزرگ‌تر از</option>
+                                                <option value="greater_than_or_equal">بزرگ‌تر یا برابر</option>
+                                                <option value="less_than">کوچک‌تر از</option>
+                                                <option value="less_than_or_equal">کوچک‌تر یا برابر</option>
+                                                <option value="exists">مقدار دارد</option>
+                                                <option value="empty">خالی است</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-6">
+                                            <input class="form-control form-control-sm" data-condition-value maxlength="120" placeholder="مقدار" aria-label="مقدار شرط">
+                                        </div>
+                                    </div>
                                 </div>
-                                <div class="col-6">
-                                    <label class="form-label small mb-1" for="graph-edge-condition-value">مقدار</label>
-                                    <input id="graph-edge-condition-value" class="form-control form-control-sm" maxlength="120">
-                                </div>
-                            </div>
-                            <div class="form-text mb-2">اگر شرط با context درخواست بخواند، این شاخه بدون انتخاب دستی انتخاب می‌شود. خالی‌گذاشتن «فیلد context» شرط را پاک می‌کند.</div>
+                            </template>
                             </div>
                             <div class="graph-edge-inspector-actions">
                                 <button type="button" class="btn btn-primary btn-sm" id="graph-edge-save">ذخیره</button>

@@ -286,6 +286,44 @@ final class WorkflowGraphRuntimeTest extends TestCase
 
 
     /**
+     * چند شرط «و» روی یک یال: همه باید بخوانند؛ یکی که نخواند، شاخه کنار می‌رود.
+     */
+    public function test_several_and_conditions_on_one_edge_must_all_match(): void
+    {
+        [$workflow, $actor, $employee, $steps] = $this->fixture();
+
+        $start = $this->node($workflow, 'start', 'start', null);
+        $nodeA = $this->node($workflow, 'step-a', 'approval', $steps['a']->id);
+        $nodeB = $this->node($workflow, 'step-b', 'approval', $steps['b']->id);
+        $end = $this->node($workflow, 'end', 'end', null);
+
+        $this->edge($workflow, $start, $nodeA, 10);
+        $this->edge($workflow, $nodeA, $end, 20);
+        $this->edge($workflow, $nodeA, $nodeB, 30, 'big_central', 'مبلغ بالا و انبار مرکزی', [
+            'all' => [
+                ['field' => 'amount', 'operator' => 'greater_than', 'value' => 1000],
+                ['field' => 'warehouse', 'operator' => 'equals', 'value' => 'central'],
+            ],
+        ]);
+        $this->edge($workflow, $nodeB, $end, 40);
+
+        $both = $this->start($workflow, $actor, $employee, ['amount' => 5000, 'warehouse' => 'central']);
+        $both = $this->approve($both, $actor, $employee);
+
+        self::assertSame($this->stepId($both, $steps['b']), (int) $both->current_step_id);
+
+        $half = $this->start($workflow, $actor, $employee, ['amount' => 5000, 'warehouse' => 'remote']);
+        $half = $this->approve($half, $actor, $employee);
+
+        self::assertSame('completed', $half->status);
+        self::assertSame(
+            'waiting',
+            $half->fresh()->steps->firstWhere('workflow_step_id', $steps['b']->id)->status
+        );
+    }
+
+
+    /**
      * start → A → (default: پایان) و (شاخهٔ شرطی: B) → پایان
      *
      * @param array{a: WorkflowStep, b: WorkflowStep, c: WorkflowStep} $steps
