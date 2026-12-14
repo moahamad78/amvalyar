@@ -515,16 +515,18 @@ final class WorkflowInstanceGraphService
             }
 
 
-            $label =
+                        $label =
                 $labels[$key]
                 ?? '';
 
+            /* شاخهٔ بی‌برچسب کلید لاتین را در کارتابل نشان می‌داد؛ شمارهٔ فارسی می‌گیرد. */
+            if ($label === '') {
+                $label = 'شاخهٔ '.(count($options) + 1);
+            }
 
             $options[$key] = [
                 'key' => $key,
-                'label' => $label !== ''
-                    ? $label
-                    : $key,
+                'label' => $label,
             ];
         }
 

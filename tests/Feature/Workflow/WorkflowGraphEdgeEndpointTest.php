@@ -117,6 +117,46 @@ final class WorkflowGraphEdgeEndpointTest extends TestCase
     }
 
 
+    public function test_a_branch_without_a_label_gets_a_persian_label_in_the_approval_card(): void
+    {
+        [$workflow, $actor, $employee, $steps] = $this->fixture();
+
+        $start = $this->node($workflow, 'start', null, 'start');
+        $nodeA = $this->node($workflow, 'step-a', $steps['a']->id);
+        $nodeB = $this->node($workflow, 'step-b', $steps['b']->id);
+        $end = $this->node($workflow, 'end', null, 'end');
+
+        $this->connect($workflow, $start, $nodeA);
+        $this->connect($workflow, $nodeA, $end);
+        $this->connect($workflow, $nodeB, $end);
+        $branch = $this->connect($workflow, $nodeA, $nodeB);
+
+        /* فقط کلید شاخه؛ برچسب خالی می‌ماند. */
+        $this->actingAs($actor)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->patchJson(
+                route('workflows.graph.edges.update', [$workflow, $branch->id]),
+                ['transition_key' => 'rework', 'label' => '']
+            )
+            ->assertOk();
+
+        $instance = app(WorkflowRuntimeService::class)->start($workflow, $employee, $actor);
+        $stepA = $instance->steps->firstWhere('workflow_step_id', $steps['a']->id);
+
+        self::assertSame(
+            [['key' => 'rework', 'label' => 'شاخهٔ 1']],
+            app(WorkflowInstanceGraphService::class)->transitionOptions($instance, $stepA)
+        );
+
+        $this->actingAs($actor)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->get(route('approvals.show', $stepA))
+            ->assertOk()
+            ->assertSee('شاخهٔ 1')
+            ->assertDontSee('rework</option>', false);
+    }
+
+
     public function test_a_branch_created_through_the_endpoint_is_selectable_in_the_approval_card(): void
     {
         [$workflow, $actor, $employee, $steps] = $this->fixture();
