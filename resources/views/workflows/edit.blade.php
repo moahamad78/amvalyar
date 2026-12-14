@@ -153,39 +153,47 @@ let stepPanelPlacedFor=null;
    عوض کردن مرحله یا تعویض نما با مقدار فعلی مقایسه می‌شود. */
 let stepBaseline=null,activeStepId=null,draftTimer=null;
 const stepPanelDirtyBadge=document.getElementById('graph-step-panel-dirty'),stepPanelDraftNotice=document.getElementById('graph-step-panel-draft');
-/* فقط فیلدهای دارای name مقایسه می‌شوند؛ ترتیبشان ثابت است و عنصرهای کمکیِ تزریق‌شده (مثل کادر جست‌وجو) رشته را به‌هم نمی‌زنند. */
-function inspectorValues(){return JSON.stringify(Array.from(inspector.querySelectorAll('[name]'),field=>field.type==='checkbox'?field.checked:field.value))}
-function stepPanelDirty(){return stepBaseline!==null&&inspectorValues()!==stepBaseline}
-/* نشان «ذخیره نشده» و پرسش پیش از دور ریختن ویرایش، هر دو از همین یک تابع می‌خوانند. */
-function syncStepPanelDirty(){const dirty=stepPanelDirty();if(stepPanelDirtyBadge)stepPanelDirtyBadge.classList.toggle('d-none',!dirty);return !dirty}
-/* پرسش همیشه می‌آید؛ اول پیش‌نویس ذخیره می‌شود و متن هم همین را می‌گوید. اگر مرورگر ذخیره‌سازی را مسدود کند، متن عوض می‌شود. */
-const stepDraftConfirmText='تغییرات این مرحله هنوز ذخیره نشده است. پیش‌نویس آن‌ها می‌ماند و دفعهٔ بعد برمی‌گردد. ادامه می‌دهید؟',stepDiscardConfirmText='تغییرات ذخیره نشدهٔ این مرحله از دست می‌رود. ادامه می‌دهید؟';
-function confirmDiscardStepChanges(){if(syncStepPanelDirty())return true;const kept=keepStepDraft();return window.confirm(kept?stepDraftConfirmText:stepDiscardConfirmText)}
-/* پیش‌نویس فرم مرحله: هر تغییر در localStorage می‌ماند تا رفرش، بستن مرورگر یا بستن پنل متن تایپ‌شده را پاک نکند.
-   اگر مرورگر ذخیره‌سازی را مسدود کند (فضای کم یا حالت خصوصی)، همان هشدار قبلی برمی‌گردد. */
+/* فرم مرحله یک «امضا» دارد: فیلدهای name به ترتیب مقدار. نشان «ذخیره نشده»، هشدارها و پیش‌نویس
+   همه از همین یک امضا می‌خوانند. _token و _method کنار گذاشته می‌شوند چون هر درخواست عوض می‌شوند. */
 const stepDraftKey='workflow-step-drafts';
 let draftStorageOk=true;
+function stepValues(){const values={};inspector.querySelectorAll('[name]').forEach(field=>{if(!['_token','_method'].includes(field.name))values[field.name]=field.type==='checkbox'?field.checked:field.value});return values}
+function stepSignature(){return JSON.stringify(stepValues())}
+function stepPanelDirty(){return stepBaseline!==null&&stepSignature()!==stepBaseline}
+/* نوار «پیش‌نویس بازیابی شد» یک جای واحد دارد؛ هر مسیری که پیش‌نویس را پاک یا اعمال می‌کند از همین استفاده می‌کند. */
+function toggleDraftNotice(visible){stepPanelDraftNotice?.classList.toggle('d-none',!visible)}
+/* نشان «ذخیره نشده» و پرسش پیش از دور ریختن ویرایش، هر دو از همین یک تابع می‌خوانند. */
+function syncStepPanelDirty(){const dirty=stepPanelDirty();stepPanelDirtyBadge?.classList.toggle('d-none',!dirty);return !dirty}
+/* پیش‌نویس فرم مرحله: هر تغییر در localStorage می‌ماند تا رفرش، بستن مرورگر یا بستن پنل متن تایپ‌شده را پاک نکند.
+   پیش‌نویسی که با مقدار سرور یکی است نگه داشته نمی‌شود (مثلاً «دور انداختن» یا برگشت دستی به مقدار اولیه).
+   اگر مرورگر ذخیره‌سازی را مسدود کند (فضای کم یا حالت خصوصی)، همان هشدار قبلی برمی‌گردد. */
 function stepDrafts(){try{return JSON.parse(localStorage.getItem(stepDraftKey))||{}}catch(error){draftStorageOk=false;return {}}}
 function writeStepDrafts(all){try{localStorage.setItem(stepDraftKey,JSON.stringify(all))}catch(error){draftStorageOk=false}}
-function stepDraftValues(){const values={};inspector.querySelectorAll('[name]').forEach(field=>{if(!['_token','_method'].includes(field.name))values[field.name]=field.type==='checkbox'?field.checked:field.value});return values}
-function saveStepDraft(){if(!activeStepId)return;/* پیش‌نویسی که با مقدار سرور یکی است نگه داشته نمی‌شود (مثلاً بعد از «دور انداختن» که ذخیرهٔ تأخیری می‌رسد). */if(stepBaseline!==null&&inspectorValues()===stepBaseline){clearStepDraft(activeStepId);return}writeStepDrafts({...stepDrafts(),[activeStepId]:{values:stepDraftValues(),saved_at:Date.now()}})}
-function keepStepDraft(){saveStepDraft();return draftStorageOk}
 function clearStepDraft(id){const all=stepDrafts();if(!id||!all[id])return;delete all[id];writeStepDrafts(all)}
+/* خروجی می‌گوید ذخیره‌سازی کار کرد یا نه؛ همان چیزی که متن پرسش به آن وابسته است. */
+function saveStepDraft(){
+  if(!activeStepId)return draftStorageOk;
+  if(stepBaseline!==null&&stepSignature()===stepBaseline){clearStepDraft(activeStepId);return draftStorageOk}
+  writeStepDrafts({...stepDrafts(),[activeStepId]:{values:stepValues(),saved_at:Date.now()}});
+  return draftStorageOk;
+}
+/* پرسش همیشه می‌آید؛ اول پیش‌نویس ذخیره می‌شود و متن هم همین را می‌گوید. */
+function confirmDiscardStepChanges(){if(syncStepPanelDirty())return true;const kept=saveStepDraft();return window.confirm(kept?'تغییرات این مرحله هنوز ذخیره نشده است. پیش‌نویس آن‌ها می‌ماند و دفعهٔ بعد برمی‌گردد. ادامه می‌دهید؟':'تغییرات ذخیره نشدهٔ این مرحله از دست می‌رود. ادامه می‌دهید؟')}
 function restoreStepDraft(id){
   const draft=stepDrafts()[id];
-  if(!draft||!draft.values){stepPanelDraftNotice?.classList.add('d-none');return}
-  const before=inspectorValues();
+  if(!draft||!draft.values){toggleDraftNotice(false);return}
+  const before=stepSignature();
   Object.entries(draft.values).forEach(([name,value])=>{const field=inspector.querySelector(`[name="${name}"]`);if(!field)return;if(field.type==='checkbox')field.checked=Boolean(value);else field.value=value});
   configureApprover(inspector,inspector.querySelector('.approver-type')?.value||'',inspector.querySelector('[name="approver_reference_id"]')?.value||'');
-  const changed=inspectorValues()!==before;
-  stepPanelDraftNotice?.classList.toggle('d-none',!changed);
+  const changed=stepSignature()!==before;
+  toggleDraftNotice(changed);
   if(!changed)clearStepDraft(id);
 }
 /* ترک صفحه یا رفرش با ویرایش ذخیره‌نشده: پیش‌نویس ذخیره می‌شود و هشدار هم می‌آید.
    متن این هشدار را مرورگر می‌نویسد و صفحه نمی‌تواند عوضش کند. */
-window.addEventListener('beforeunload',event=>{if(syncStepPanelDirty())return;keepStepDraft();event.preventDefault();event.returnValue=''});
-/* فرمی که واقعاً ارسال می‌شود تغییرها را ذخیره می‌کند؛ پیش‌نویس هم دیگر لازم نیست. */
-document.addEventListener('submit',()=>{clearStepDraft(activeStepId);stepPanelDraftNotice?.classList.add('d-none');stepBaseline=null;syncStepPanelDirty()},true);
+window.addEventListener('beforeunload',event=>{if(syncStepPanelDirty())return;saveStepDraft();event.preventDefault();event.returnValue=''});
+/* فرمی که واقعاً ارسال می‌شود تغییرها را ذخیره می‌کند؛ پیش‌نویس و ذخیرهٔ تأخیری دیگر لازم نیست. */
+document.addEventListener('submit',()=>{clearTimeout(draftTimer);clearStepDraft(activeStepId);toggleDraftNotice(false);stepBaseline=null;syncStepPanelDirty()},true);
 ['input','change'].forEach(type=>inspector?.addEventListener(type,()=>{syncStepPanelDirty();if(!activeStepId)return;clearTimeout(draftTimer);draftTimer=setTimeout(saveStepDraft,250)}));
 function canvasViewActive(){return document.getElementById('view-canvas')?.classList.contains('active')===true}
 function hideStepPanel(){if(!stepPanel)return true;if(!stepPanel.classList.contains('d-none')&&!confirmDiscardStepChanges())return false;stepPanel.classList.add('d-none');stepPanel.classList.remove('is-collapsed','is-dragging');stepPanelPlacedFor=null;document.querySelectorAll('.workflow-graph-node.selected').forEach(node=>node.classList.remove('selected'));if(inspector&&inspectorHome&&inspector.parentElement!==inspectorHome)inspectorHome.appendChild(inspector);stepBaseline=null;syncStepPanelDirty();return true}
@@ -219,7 +227,7 @@ function openStepPanel(stepId){if(!stepPanel||!inspector)return;stepPanelBody?.a
  });
  ['pointerup','pointercancel'].forEach(type=>head?.addEventListener(type,()=>{drag=null;stepPanel.classList.remove('is-dragging')}));
 })();
-function selectStep(card){if(!card||!inspector)return;const id=card.dataset.stepId;/* رفتن به مرحلهٔ دیگر فرم را از نو پر می‌کند؛ ویرایش فعلی به‌عنوان پیش‌نویس نگه داشته می‌شود. */if(!card.classList.contains('selected')&&!confirmDiscardStepChanges())return;activeStepId=id;document.querySelectorAll('.workflow-step-card.selected').forEach(item=>item.classList.remove('selected'));document.querySelectorAll(`.workflow-step-card[data-step-id="${id}"]`).forEach(item=>item.classList.add('selected'));inspector.classList.remove('d-none');inspectorEmpty?.classList.add('d-none');inspector.action=`${inspector.dataset.updateBase}/${id}`;document.getElementById('inspector-heading').textContent=card.dataset.name;document.getElementById('inspector-name').value=card.dataset.name||'';document.getElementById('inspector-code').value=card.dataset.code||'';document.getElementById('inspector-type').value=card.dataset.type||'approval';document.getElementById('inspector-due').value=card.dataset.dueHours||'';document.getElementById('inspector-rejection').value=card.dataset.rejection||'terminate';const inspectorMode=document.getElementById('inspector-approval-mode');if(inspectorMode)inspectorMode.value=card.dataset.approvalMode||'single';document.getElementById('inspector-description').value=card.dataset.description||'';document.getElementById('inspector-required').checked=card.dataset.required==='1';document.getElementById('inspector-active').checked=card.dataset.active==='1';const meta=typeMeta[card.dataset.type]||typeMeta.condition,icon=document.getElementById('inspector-icon');icon.className=`stage-type ${meta.class}`;icon.textContent=meta.icon;configureApprover(inspector,card.dataset.approverType,card.dataset.approverReference);/* در نمای بوم، همان فرم کنارِ خود گره باز می‌شود. */if(canvasViewActive())openStepPanel(id);stepBaseline=inspectorValues();if(canvasViewActive())restoreStepDraft(id);syncStepPanelDirty()}
+function selectStep(card){if(!card||!inspector)return;const id=card.dataset.stepId;/* رفتن به مرحلهٔ دیگر فرم را از نو پر می‌کند؛ ویرایش فعلی به‌عنوان پیش‌نویس نگه داشته می‌شود. */if(!card.classList.contains('selected')&&!confirmDiscardStepChanges())return;activeStepId=id;document.querySelectorAll('.workflow-step-card.selected').forEach(item=>item.classList.remove('selected'));document.querySelectorAll(`.workflow-step-card[data-step-id="${id}"]`).forEach(item=>item.classList.add('selected'));inspector.classList.remove('d-none');inspectorEmpty?.classList.add('d-none');inspector.action=`${inspector.dataset.updateBase}/${id}`;document.getElementById('inspector-heading').textContent=card.dataset.name;document.getElementById('inspector-name').value=card.dataset.name||'';document.getElementById('inspector-code').value=card.dataset.code||'';document.getElementById('inspector-type').value=card.dataset.type||'approval';document.getElementById('inspector-due').value=card.dataset.dueHours||'';document.getElementById('inspector-rejection').value=card.dataset.rejection||'terminate';const inspectorMode=document.getElementById('inspector-approval-mode');if(inspectorMode)inspectorMode.value=card.dataset.approvalMode||'single';document.getElementById('inspector-description').value=card.dataset.description||'';document.getElementById('inspector-required').checked=card.dataset.required==='1';document.getElementById('inspector-active').checked=card.dataset.active==='1';const meta=typeMeta[card.dataset.type]||typeMeta.condition,icon=document.getElementById('inspector-icon');icon.className=`stage-type ${meta.class}`;icon.textContent=meta.icon;configureApprover(inspector,card.dataset.approverType,card.dataset.approverReference);/* در نمای بوم، همان فرم کنارِ خود گره باز می‌شود. */const onCanvas=canvasViewActive();if(onCanvas)openStepPanel(id);stepBaseline=stepSignature();if(onCanvas)restoreStepDraft(id);syncStepPanelDirty()}
  function openBuilder(preset={}){if(!builder)return;builder.reset();const type=['approval','action'].includes(preset.type)?preset.type:'approval';document.getElementById('builder-name').value=preset.name||'';document.getElementById('builder-type').value=type;document.getElementById('builder-code').value=autoCode(type);document.getElementById('builder-code').dataset.auto='true';document.getElementById('builder-due').value=preset.dueHours||'';document.getElementById('builder-rejection').value=preset.rejection||'terminate';const builderMode=document.getElementById('builder-approval-mode');if(builderMode)builderMode.value=preset.approvalMode||'single';document.getElementById('builder-description').value=preset.description||'';configureApprover(builder,preset.approver&&['approval','action'].includes(preset.type)?preset.approver:'direct_manager',preset.reference||'');modal?.show();setTimeout(()=>document.getElementById('builder-name')?.focus(),180)}
  async function saveOrder(){if(!list?.dataset.reorderUrl)return;const ids=Array.from(list.querySelectorAll('.workflow-step-card')).map(card=>Number(card.dataset.stepId));if(!ids.length)return;const response=await fetch(list.dataset.reorderUrl,{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRF-TOKEN':csrf},body:JSON.stringify({step_ids:ids})});if(!response.ok)throw new Error('reorder failed');window.location.reload()}
  document.querySelectorAll('.workflow-step-select,.flow-node').forEach(element=>element.addEventListener('click',event=>selectStep(event.currentTarget.closest('.workflow-step-card'))));document.getElementById('new-stage-button')?.addEventListener('click',()=>openBuilder());document.querySelectorAll('.graph-palette-action[data-builder-type]').forEach(item=>{const openFromPalette=()=>openBuilder({type:item.dataset.builderType});item.addEventListener('click',openFromPalette);item.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openFromPalette()}})});document.querySelectorAll('.quick-suggestion').forEach(button=>button.addEventListener('click',()=>openBuilder({type:button.dataset.type,approver:button.dataset.approver,name:button.dataset.name})));document.querySelectorAll('.approver-type').forEach(select=>select.addEventListener('change',()=>configureApprover(select.closest('form'))));document.querySelectorAll('.employee-reference,.role-reference').forEach(select=>select.addEventListener('change',()=>{if(!select.classList.contains('d-none'))select.closest('form').querySelector('.approver-reference-id').value=select.value}));document.querySelectorAll('.employee-search').forEach(input=>input.addEventListener('input',()=>filterEmployees(input)));document.getElementById('builder-type')?.addEventListener('change',event=>{const code=document.getElementById('builder-code');if(code&&(!code.value||code.dataset.auto==='true')){code.value=autoCode(event.target.value);code.dataset.auto='true'}});document.getElementById('builder-code')?.addEventListener('input',event=>event.target.dataset.auto='false');
