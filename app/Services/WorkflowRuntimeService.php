@@ -805,6 +805,12 @@ final class WorkflowRuntimeService
         ]);
 
 
+        $this->reopenSkippedSteps(
+            $instance,
+            $previousStep
+        );
+
+
         $this->activateStep(
             $instance,
             $previousStep
@@ -1072,6 +1078,37 @@ final class WorkflowRuntimeService
             ->where('status', 'waiting')
             ->when($keepStepIds !== [], fn ($query) => $query->whereNotIn('id', $keepStepIds))
             ->update(['status' => 'skipped']);
+    }
+
+
+    /**
+     * بازگشت به مرحلهٔ قبل، شاخهٔ کنارگذاشته را دوباره در دسترس می‌گذارد.
+     *
+     * مرحله‌هایی که «رد شد» گرفته‌اند و از مرحلهٔ بازگشته قابل دسترسی‌اند
+     * دوباره «در انتظار» می‌شوند؛ وگرنه با تصمیم تازه هرگز فعال نمی‌شدند.
+     */
+    private function reopenSkippedSteps(
+        WorkflowInstance $instance,
+        WorkflowInstanceStep $targetStep
+    ): void {
+
+        $reachableStepIds =
+            $this->instanceGraphService->coversAllSteps($instance)
+                ? $this->instanceGraphService->reachableStepIds(
+                    $instance,
+                    (int) $targetStep->id
+                )
+                : [];
+
+
+        WorkflowInstanceStep::query()
+            ->where('workflow_instance_id', $instance->id)
+            ->where('status', 'skipped')
+            ->when(
+                $reachableStepIds !== [],
+                fn ($query) => $query->whereIn('id', $reachableStepIds)
+            )
+            ->update(['status' => 'waiting']);
     }
 
 

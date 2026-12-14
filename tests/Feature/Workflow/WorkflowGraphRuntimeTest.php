@@ -331,6 +331,58 @@ final class WorkflowGraphRuntimeTest extends TestCase
 
 
     /**
+     * بازگشت به مرحلهٔ قبل باید شاخهٔ کنارگذاشته را دوباره باز کند؛ وگرنه
+     * مرحلهٔ «رد شد» با تصمیم تازه هم هرگز فعال نمی‌شود.
+     */
+    public function test_returning_to_the_previous_step_reopens_the_skipped_branch(): void
+    {
+        [$workflow, $actor, $employee, $steps] = $this->fixture();
+
+        /* C در ترتیب پیش از B است تا «بازگشت به مرحلهٔ قبل» به A برسد. */
+        $steps['c']->update(['sort_order' => 20, 'rejection_action' => 'return_previous']);
+        $steps['b']->update(['sort_order' => 30]);
+
+        $start = $this->node($workflow, 'start', 'start', null);
+        $nodeA = $this->node($workflow, 'step-a', 'approval', $steps['a']->id);
+        $nodeB = $this->node($workflow, 'step-b', 'approval', $steps['b']->id);
+        $nodeC = $this->node($workflow, 'step-c', 'approval', $steps['c']->id);
+        $end = $this->node($workflow, 'end', 'end', null);
+
+        $this->edge($workflow, $start, $nodeA, 10);
+        $this->edge($workflow, $nodeA, $nodeC, 20);
+        $this->edge($workflow, $nodeA, $nodeB, 40, 'extra', 'مسیر فرعی');
+        $this->edge($workflow, $nodeB, $nodeC, 50);
+        $this->edge($workflow, $nodeC, $end, 60);
+
+        $instance = $this->start($workflow, $actor, $employee);
+        $instance = $this->approve($instance, $actor, $employee);
+
+        $fresh = $instance->fresh(['steps']);
+
+        self::assertSame(
+            'skipped',
+            $fresh->steps->firstWhere('workflow_step_id', $steps['b']->id)->status
+        );
+        self::assertSame($this->stepId($fresh, $steps['c']), (int) $fresh->current_step_id);
+
+        $instance = $this->reject($instance, $actor, $employee);
+
+        $fresh = $instance->fresh(['steps']);
+
+        self::assertSame($this->stepId($fresh, $steps['a']), (int) $fresh->current_step_id);
+        self::assertSame(
+            'waiting',
+            $fresh->steps->firstWhere('workflow_step_id', $steps['b']->id)->status
+        );
+
+        /* تصمیم تازه روی همان شاخهٔ فرعی حالا واقعاً اجرا می‌شود. */
+        $instance = $this->approve($instance, $actor, $employee, 'extra');
+
+        self::assertSame($this->stepId($instance, $steps['b']), (int) $instance->current_step_id);
+    }
+
+
+    /**
      * چند شرط «و» روی یک یال: همه باید بخوانند؛ یکی که نخواند، شاخه کنار می‌رود.
      */
     public function test_several_and_conditions_on_one_edge_must_all_match(): void
@@ -566,6 +618,21 @@ final class WorkflowGraphRuntimeTest extends TestCase
             $employee,
             $actor,
             transitionKey: $transitionKey
+        );
+    }
+
+
+    private function reject(
+        WorkflowInstance $instance,
+        User $actor,
+        Employee $employee
+    ): WorkflowInstance {
+
+        return app(WorkflowRuntimeService::class)->reject(
+            $instance,
+            $employee,
+            $actor,
+            'رد آزمون'
         );
     }
 }
