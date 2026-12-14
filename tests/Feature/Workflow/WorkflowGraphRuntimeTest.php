@@ -338,9 +338,8 @@ final class WorkflowGraphRuntimeTest extends TestCase
     {
         [$workflow, $actor, $employee, $steps] = $this->fixture();
 
-        /* C در ترتیب پیش از B است تا «بازگشت به مرحلهٔ قبل» به A برسد. */
-        $steps['c']->update(['sort_order' => 20, 'rejection_action' => 'return_previous']);
-        $steps['b']->update(['sort_order' => 30]);
+        /* مرحلهٔ قبلی C در بوم A است؛ ترتیب خطی B را نشان می‌داد. */
+        $steps['c']->update(['rejection_action' => 'return_previous']);
 
         $start = $this->node($workflow, 'start', 'start', null);
         $nodeA = $this->node($workflow, 'step-a', 'approval', $steps['a']->id);
@@ -370,6 +369,10 @@ final class WorkflowGraphRuntimeTest extends TestCase
         $fresh = $instance->fresh(['steps']);
 
         self::assertSame($this->stepId($fresh, $steps['a']), (int) $fresh->current_step_id);
+        self::assertNotSame(
+            $this->stepId($fresh, $steps['b']),
+            (int) $fresh->current_step_id
+        );
         self::assertSame(
             'waiting',
             $fresh->steps->firstWhere('workflow_step_id', $steps['b']->id)->status
@@ -379,6 +382,30 @@ final class WorkflowGraphRuntimeTest extends TestCase
         $instance = $this->approve($instance, $actor, $employee, 'extra');
 
         self::assertSame($this->stepId($instance, $steps['b']), (int) $instance->current_step_id);
+    }
+
+
+    /**
+     * گردش بدون بوم، مرحلهٔ قبلی را همان‌طور که بود از ترتیب می‌گیرد.
+     */
+    public function test_a_workflow_without_a_saved_graph_returns_to_the_previous_step_by_order(): void
+    {
+        [$workflow, $actor, $employee, $steps] = $this->fixture();
+
+        $steps['c']->update(['rejection_action' => 'return_previous']);
+
+        $instance = $this->start($workflow, $actor, $employee);
+        $instance = $this->approve($instance, $actor, $employee);
+        $instance = $this->approve($instance, $actor, $employee);
+        $instance = $this->reject($instance, $actor, $employee);
+
+        $fresh = $instance->fresh(['steps']);
+
+        self::assertSame($this->stepId($fresh, $steps['b']), (int) $fresh->current_step_id);
+        self::assertSame(
+            'waiting',
+            $fresh->steps->firstWhere('workflow_step_id', $steps['c']->id)->status
+        );
     }
 
 

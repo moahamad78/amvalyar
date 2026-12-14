@@ -742,23 +742,15 @@ final class WorkflowRuntimeService
     ): WorkflowInstance {
 
         $previousStep =
-            WorkflowInstanceStep::query()
-                ->where(
-                    'workflow_instance_id',
-                    $instance->id
+            $this->instanceGraphService
+                ->previousStep(
+                    $instance,
+                    $rejectedStep
                 )
-                ->where(
-                    'sort_order',
-                    '<',
-                    $rejectedStep->sort_order
-                )
-                ->orderByDesc(
-                    'sort_order'
-                )
-                ->orderByDesc(
-                    'id'
-                )
-                ->first();
+            ?? $this->previousStepByOrder(
+                $instance,
+                $rejectedStep
+            );
 
 
         if ($previousStep === null) {
@@ -854,6 +846,37 @@ final class WorkflowRuntimeService
             'steps',
             'currentStep',
         ]);
+    }
+
+
+    /**
+     * مرحلهٔ قبلی برای گردش‌هایی که بوم قابل‌اجرا ندارند.
+     *
+     * گردش‌های قدیمی فقط ترتیب sort_order دارند؛ همان رفتار قبلی می‌ماند
+     * تا بازگشت آن‌ها تغییر نکند.
+     */
+    private function previousStepByOrder(
+        WorkflowInstance $instance,
+        WorkflowInstanceStep $rejectedStep
+    ): ?WorkflowInstanceStep {
+
+        return WorkflowInstanceStep::query()
+            ->where(
+                'workflow_instance_id',
+                $instance->id
+            )
+            ->where(
+                'sort_order',
+                '<',
+                $rejectedStep->sort_order
+            )
+            ->orderByDesc(
+                'sort_order'
+            )
+            ->orderByDesc(
+                'id'
+            )
+            ->first();
     }
 
 

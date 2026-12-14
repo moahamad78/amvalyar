@@ -444,6 +444,114 @@ final class WorkflowInstanceGraphService
 
 
     /**
+     * مرحلهٔ قبلی این مرحله در بوم همین نمونه.
+     *
+     * از میان مراحلی که یالی به گرهٔ این مرحله دارند، مرحله‌ای که دیرتر
+     * اقدام شده قبلی است. `null` یعنی بوم این نمونه مرحلهٔ قبلی را نمی‌شناسد
+     * (بوم ناقص یا مرحلهٔ بی‌گره) و موتور باید به ترتیب قدیمی برگردد. از میان
+     * دو مرحلهٔ بدون اقدام، ترتیب بوم تعیین می‌کند؛ تا شاخهٔ کنارگذاشته
+     * («رد شد») به جای شاخهٔ اجراشده قبلی انتخاب نشود.
+     */
+    public function previousStep(
+        WorkflowInstance $instance,
+        WorkflowInstanceStep $step
+    ): ?WorkflowInstanceStep {
+
+        if (!$this->coversAllSteps($instance)) {
+            return null;
+        }
+
+
+        $nodes = $this->nodesById($instance);
+        $stepsById = $this->stepsById($instance);
+        $currentNode = null;
+
+
+        foreach ($nodes as $node) {
+            if (
+                $node->workflow_instance_step_id !== null
+                && (int) $node->workflow_instance_step_id === (int) $step->id
+            ) {
+                $currentNode = $node;
+                break;
+            }
+        }
+
+
+        if ($currentNode === null) {
+            return null;
+        }
+
+
+        $candidates = [];
+
+
+        foreach (
+            WorkflowInstanceEdge::query()
+                ->where('workflow_instance_id', $instance->id)
+                ->where('target_node_id', $currentNode->id)
+                ->get()
+            as $edge
+        ) {
+            $sourceNode =
+                $nodes[(int) $edge->source_node_id]
+                ?? null;
+
+
+            if ($sourceNode === null || $sourceNode->workflow_instance_step_id === null) {
+                continue;
+            }
+
+
+            $sourceStep =
+                $stepsById[(int) $sourceNode->workflow_instance_step_id]
+                ?? null;
+
+
+            if ($sourceStep === null || (int) $sourceStep->id === (int) $step->id) {
+                continue;
+            }
+
+
+            $candidates[(int) $sourceStep->id] = $sourceStep;
+        }
+
+
+        if ($candidates === []) {
+            return null;
+        }
+
+
+        $candidates = array_values($candidates);
+
+
+        usort(
+            $candidates,
+            fn (
+                WorkflowInstanceStep $first,
+                WorkflowInstanceStep $second
+            ): int =>
+                [
+                    $second->acted_at === null ? 0 : 1,
+                    $second->acted_at?->getTimestamp() ?? 0,
+                    (int) $second->sort_order,
+                    (int) $second->id,
+                ]
+                <=>
+                [
+                    $first->acted_at === null ? 0 : 1,
+                    $first->acted_at?->getTimestamp() ?? 0,
+                    (int) $first->sort_order,
+                    (int) $first->id,
+                ]
+        );
+
+
+        return $candidates[0];
+    }
+
+
+    /**
      * شناسهٔ مراحلی که از این مرحله با یال‌های همین نمونه قابل دسترسی‌اند.
      *
      * شرط یال‌ها اینجا نادیده گرفته می‌شود؛ مرحله‌ای که شاید در گام بعدی
