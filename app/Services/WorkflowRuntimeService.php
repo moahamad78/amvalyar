@@ -899,6 +899,85 @@ final class WorkflowRuntimeService
 
 
     /**
+     * مرحله‌های تأییدشدهٔ بعد از مرحلهٔ بازگشته دوباره «در انتظار» می‌شوند.
+     *
+     * بدون این کار، بازگشت به مرحلهٔ اول فقط همان مرحله را باز می‌کرد و
+     * تأیید دوبارهٔ آن از روی مرحله‌های میانیِ تأییدشده می‌پرید و درخواست
+     * یک‌راست به انتهای مسیر می‌رفت.
+     */
+    private function resetApprovedStepsAfter(
+        WorkflowInstance $instance,
+        WorkflowInstanceStep $targetStep
+    ): void {
+
+        $reachableStepIds =
+            $this->instanceGraphService->coversAllSteps($instance)
+                ? array_values(
+                    array_diff(
+                        $this->instanceGraphService->reachableStepIds(
+                            $instance,
+                            (int) $targetStep->id
+                        ),
+                        [(int) $targetStep->id]
+                    )
+                )
+                : [];
+
+
+        WorkflowInstanceStep::query()
+            ->where(
+                'workflow_instance_id',
+                $instance->id
+            )
+            ->where(
+                'status',
+                'approved'
+            )
+            ->where(
+                'id',
+                '!=',
+                $targetStep->id
+            )
+            ->when(
+                $reachableStepIds !== [],
+                fn ($query) =>
+                    $query->whereIn(
+                        'id',
+                        $reachableStepIds
+                    )
+            )
+            ->when(
+                $reachableStepIds === [],
+                fn ($query) =>
+                    $query->where(
+                        'sort_order',
+                        '>=',
+                        $targetStep->sort_order
+                    )
+            )
+            ->update([
+                'status' =>
+                    'waiting',
+
+                'outcome_key' =>
+                    null,
+
+                'acted_at' =>
+                    null,
+
+                'acted_by_employee_id' =>
+                    null,
+
+                'acted_by_user_id' =>
+                    null,
+
+                'comment' =>
+                    null,
+            ]);
+    }
+
+
+    /**
      * مرحلهٔ هدف را دوباره فعال می‌کند و مرحلهٔ ردشده را در انتظار می‌گذارد.
      */
     private function returnToStep(
@@ -945,6 +1024,12 @@ final class WorkflowRuntimeService
             'status' =>
                 'waiting',
         ]);
+
+
+        $this->resetApprovedStepsAfter(
+            $instance,
+            $targetStep
+        );
 
 
         $this->reopenSkippedSteps(

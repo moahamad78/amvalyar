@@ -666,6 +666,169 @@ final class WorkflowGraphRuntimeTest extends TestCase
 
 
     /**
+     * هر پنج رفتار «در صورت رد» از کارتابل: مقصد درخواست باید همان باشد که
+     * طراح تیک زده است.
+     */
+    public function test_rejection_behavior_terminate_ends_the_request(): void
+    {
+        [$workflow, $actor, $employee, $steps] = $this->fixture();
+
+        $this->linear_graph($workflow, $steps);
+
+        $steps['b']->update(['rejection_action' => 'terminate']);
+
+        $instance = $this->start($workflow, $actor, $employee);
+        $instance = $this->approve($instance, $actor, $employee);
+        $instance = $this->rejectWith($instance, $actor, $employee, 'terminate');
+
+        $fresh = $instance->fresh(['steps']);
+
+        self::assertSame('rejected', $fresh->status);
+        self::assertNull($fresh->current_step_id);
+        self::assertSame('rejected', $this->step($fresh, $steps['b'])->status);
+        self::assertSame('cancelled', $this->step($fresh, $steps['c'])->status);
+    }
+
+
+    public function test_rejection_behavior_return_previous_goes_back_one_step(): void
+    {
+        [$workflow, $actor, $employee, $steps] = $this->fixture();
+
+        $this->linear_graph($workflow, $steps);
+
+        $steps['b']->update(['rejection_action' => 'return_previous']);
+
+        $instance = $this->start($workflow, $actor, $employee);
+        $instance = $this->approve($instance, $actor, $employee);
+        $instance = $this->rejectWith($instance, $actor, $employee, 'return_previous');
+
+        $fresh = $instance->fresh(['steps']);
+
+        self::assertSame('pending', $fresh->status);
+        self::assertSame($this->stepId($fresh, $steps['a']), (int) $fresh->current_step_id);
+        self::assertSame('pending', $this->step($fresh, $steps['a'])->status);
+        self::assertSame('waiting', $this->step($fresh, $steps['b'])->status);
+    }
+
+
+    /**
+     * بازگشت به مرحلهٔ اول یعنی درخواست از نو تأیید می‌شود؛ مرحله‌های میانی
+     * نباید «تأییدشده» بمانند و از روی آن‌ها بپرد.
+     */
+    public function test_rejection_behavior_return_first_restarts_the_whole_path(): void
+    {
+        [$workflow, $actor, $employee, $steps] = $this->fixture();
+
+        $this->linear_graph($workflow, $steps);
+
+        $steps['c']->update(['rejection_action' => 'return_first']);
+
+        $instance = $this->start($workflow, $actor, $employee);
+        $instance = $this->approve($instance, $actor, $employee);
+        $instance = $this->approve($instance, $actor, $employee);
+        $instance = $this->rejectWith($instance, $actor, $employee, 'return_first');
+
+        $fresh = $instance->fresh(['steps']);
+
+        self::assertSame('pending', $fresh->status);
+        self::assertSame($this->stepId($fresh, $steps['a']), (int) $fresh->current_step_id);
+        self::assertSame('pending', $this->step($fresh, $steps['a'])->status);
+        self::assertSame('waiting', $this->step($fresh, $steps['b'])->status);
+        self::assertSame('waiting', $this->step($fresh, $steps['c'])->status);
+
+        $instance = $this->approve($instance, $actor, $employee);
+
+        self::assertSame(
+            $this->stepId($instance, $steps['b']),
+            (int) $instance->current_step_id,
+            'پس از بازگشت به مرحلهٔ اول، مرحلهٔ دوم باید دوباره تأیید شود.'
+        );
+
+        $instance = $this->approve($instance, $actor, $employee);
+
+        self::assertSame($this->stepId($instance, $steps['c']), (int) $instance->current_step_id);
+
+        $instance = $this->approve($instance, $actor, $employee);
+
+        self::assertSame('completed', $instance->status);
+    }
+
+
+    public function test_rejection_behavior_return_choose_goes_to_the_chosen_step(): void
+    {
+        [$workflow, $actor, $employee, $steps] = $this->fixture();
+
+        $this->linear_graph($workflow, $steps);
+
+        $steps['c']->update(['rejection_action' => 'return_choose']);
+
+        $instance = $this->start($workflow, $actor, $employee);
+        $instance = $this->approve($instance, $actor, $employee);
+        $instance = $this->approve($instance, $actor, $employee);
+
+        $fresh = $instance->fresh(['steps']);
+
+        $instance = $this->rejectWith(
+            $instance,
+            $actor,
+            $employee,
+            'return_choose',
+            $this->stepId($fresh, $steps['b'])
+        );
+
+        $fresh = $instance->fresh(['steps']);
+
+        self::assertSame('pending', $fresh->status);
+        self::assertSame($this->stepId($fresh, $steps['b']), (int) $fresh->current_step_id);
+        self::assertSame('pending', $this->step($fresh, $steps['b'])->status);
+        self::assertSame('waiting', $this->step($fresh, $steps['c'])->status);
+    }
+
+
+    public function test_rejection_behavior_return_requester_ends_the_request(): void
+    {
+        [$workflow, $actor, $employee, $steps] = $this->fixture();
+
+        $this->linear_graph($workflow, $steps);
+
+        $steps['b']->update(['rejection_action' => 'return_requester']);
+
+        $instance = $this->start($workflow, $actor, $employee);
+        $instance = $this->approve($instance, $actor, $employee);
+        $instance = $this->rejectWith($instance, $actor, $employee, 'return_requester');
+
+        $fresh = $instance->fresh(['steps']);
+
+        self::assertSame('rejected', $fresh->status);
+        self::assertNull($fresh->current_step_id);
+        self::assertSame('cancelled', $this->step($fresh, $steps['c'])->status);
+    }
+
+
+    /**
+     * start → A → B → C → پایان
+     *
+     * @param array{a: WorkflowStep, b: WorkflowStep, c: WorkflowStep} $steps
+     */
+    private function linear_graph(
+        Workflow $workflow,
+        array $steps
+    ): void {
+
+        $start = $this->node($workflow, 'start', 'start', null);
+        $nodeA = $this->node($workflow, 'step-a', 'approval', $steps['a']->id);
+        $nodeB = $this->node($workflow, 'step-b', 'approval', $steps['b']->id);
+        $nodeC = $this->node($workflow, 'step-c', 'approval', $steps['c']->id);
+        $end = $this->node($workflow, 'end', 'end', null);
+
+        $this->edge($workflow, $start, $nodeA, 10);
+        $this->edge($workflow, $nodeA, $nodeB, 20);
+        $this->edge($workflow, $nodeB, $nodeC, 30);
+        $this->edge($workflow, $nodeC, $end, 40);
+    }
+
+
+    /**
      * start → A → (default: پایان) و (شاخهٔ شرطی: B) → پایان
      *
      * @param array{a: WorkflowStep, b: WorkflowStep, c: WorkflowStep} $steps
@@ -885,6 +1048,25 @@ final class WorkflowGraphRuntimeTest extends TestCase
             $employee,
             $actor,
             'رد آزمون'
+        );
+    }
+
+
+    private function rejectWith(
+        WorkflowInstance $instance,
+        User $actor,
+        Employee $employee,
+        string $rejectionAction,
+        ?int $returnStepId = null
+    ): WorkflowInstance {
+
+        return app(WorkflowRuntimeService::class)->reject(
+            $instance,
+            $employee,
+            $actor,
+            'رد آزمون',
+            $rejectionAction,
+            $returnStepId
         );
     }
 }
