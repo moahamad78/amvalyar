@@ -9,11 +9,15 @@
      * هر مرحله‌ای که «بازگشت به مرحله اول»، «بازگشت به درخواست‌کننده» یا
      * «بازگشت به مرحله قبل» را مجاز می‌داند، یک خط چین برگشتی روی بوم
      * می‌گیرد تا طراح مقصد رد را ببیند، نه فقط مسیر رفت تا پایان.
+     *
+     * مقصد «بازگشت به درخواست‌کننده» همان مقصد اجراست: مرحلهٔ خود
+     * درخواست‌کننده اگر گردش چنین مرحله‌ای داشته باشد، وگرنه گره «شروع».
      */
 
     $graphNodesById = [];
     $graphIncomingByTarget = [];
     $graphStartNode = null;
+    $graphRequesterNodes = [];
 
     foreach ($graphNodes as $graphNode) {
         $graphNodesById[(int) $graphNode->id] = $graphNode;
@@ -22,7 +26,21 @@
             $graphStartNode = $graphNode;
         }
 
+        if (
+            $graphNode->workflowStep !== null
+            && $graphNode->workflowStep->approver_type === 'requester'
+        ) {
+            $graphRequesterNodes[] = $graphNode;
+        }
     }
+
+    usort(
+        $graphRequesterNodes,
+        fn ($left, $right) =>
+            [(int) $left->workflowStep->sort_order, (int) $left->id]
+            <=>
+            [(int) $right->workflowStep->sort_order, (int) $right->id]
+    );
 
     foreach ($graphEdges as $graphEdge) {
         $graphIncomingByTarget[(int) $graphEdge->target_node_id][] = $graphEdge;
@@ -51,6 +69,14 @@
             $returnLabel = 'بازگشت به مرحله اول';
         } elseif (in_array('return_requester', $graphActions, true)) {
             $returnTarget = $graphStartNode;
+
+            foreach ($graphRequesterNodes as $requesterNode) {
+                if ((int) $requesterNode->workflowStep->sort_order < (int) $graphStep->sort_order) {
+                    $returnTarget = $requesterNode;
+                    break;
+                }
+            }
+
             $returnLabel = 'بازگشت به درخواست‌کننده';
         } elseif (in_array('return_previous', $graphActions, true)) {
             $previousEdge = null;

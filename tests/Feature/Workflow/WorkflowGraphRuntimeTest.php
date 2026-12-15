@@ -785,7 +785,7 @@ final class WorkflowGraphRuntimeTest extends TestCase
     }
 
 
-    public function test_rejection_behavior_return_requester_ends_the_request(): void
+    public function test_rejection_behavior_return_requester_returns_to_the_start(): void
     {
         [$workflow, $actor, $employee, $steps] = $this->fixture();
 
@@ -799,9 +799,33 @@ final class WorkflowGraphRuntimeTest extends TestCase
 
         $fresh = $instance->fresh(['steps']);
 
-        self::assertSame('rejected', $fresh->status);
-        self::assertNull($fresh->current_step_id);
-        self::assertSame('cancelled', $this->step($fresh, $steps['c'])->status);
+        self::assertSame('pending', $fresh->status);
+        self::assertSame($this->stepId($fresh, $steps['a']), (int) $fresh->current_step_id);
+        self::assertSame('pending', $this->step($fresh, $steps['a'])->status);
+        self::assertSame('waiting', $this->step($fresh, $steps['c'])->status);
+    }
+
+
+    public function test_rejection_behavior_return_requester_goes_to_the_requester_step(): void
+    {
+        [$workflow, $actor, $employee, $steps] = $this->fixture();
+
+        $this->linear_graph($workflow, $steps);
+
+        $steps['a']->update(['approver_type' => 'requester']);
+        $steps['c']->update(['rejection_action' => 'return_requester']);
+
+        $instance = $this->start($workflow, $actor, $employee);
+        $instance = $this->approve($instance, $actor, $employee);
+        $instance = $this->approve($instance, $actor, $employee);
+        $instance = $this->rejectWith($instance, $actor, $employee, 'return_requester');
+
+        $fresh = $instance->fresh(['steps']);
+
+        self::assertSame('pending', $fresh->status);
+        self::assertSame($this->stepId($fresh, $steps['a']), (int) $fresh->current_step_id);
+        self::assertSame('pending', $this->step($fresh, $steps['a'])->status);
+        self::assertSame('waiting', $this->step($fresh, $steps['b'])->status);
     }
 
 

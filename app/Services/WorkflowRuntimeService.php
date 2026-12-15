@@ -752,7 +752,13 @@ final class WorkflowRuntimeService
                             $returnStepId
                         ),
 
-                    'return_requester', 'terminate' =>
+                    'return_requester' =>
+                        $this->returnToRequester(
+                            $instance,
+                            $step
+                        ),
+
+                    'terminate' =>
                         $this->finishRejected(
                             $instance
                         ),
@@ -837,6 +843,65 @@ final class WorkflowRuntimeService
             $instance,
             $rejectedStep,
             $firstStep
+        );
+    }
+
+
+    /**
+     * بازگشت به درخواست‌کننده.
+     *
+     * اگر گردش مرحله‌ای برای خود درخواست‌کننده داشته باشد، درخواست به همان
+     * مرحله برمی‌گردد تا او آن را اصلاح و دوباره ارسال کند. اگر چنین مرحله‌ای
+     * نباشد، درخواست از مرحلهٔ اول دوباره اجرا می‌شود؛ همان مقصدی که بوم با
+     * خط چین به گره «شروع» نشان می‌دهد.
+     */
+    private function returnToRequester(
+        WorkflowInstance $instance,
+        WorkflowInstanceStep $rejectedStep
+    ): WorkflowInstance {
+
+        $requesterStep =
+            WorkflowInstanceStep::query()
+                ->where(
+                    'workflow_instance_id',
+                    $instance->id
+                )
+                ->where(
+                    'approver_type',
+                    'requester'
+                )
+                ->where(
+                    'sort_order',
+                    '<',
+                    $rejectedStep->sort_order
+                )
+                ->where(
+                    'id',
+                    '!=',
+                    $rejectedStep->id
+                )
+                ->orderBy(
+                    'sort_order'
+                )
+                ->orderBy(
+                    'id'
+                )
+                ->first();
+
+
+        if ($requesterStep !== null) {
+
+            return $this->returnToStep(
+                $instance,
+                $rejectedStep,
+                $requesterStep
+            );
+        }
+
+
+        return $this->returnToFirstStep(
+            $instance,
+            $rejectedStep
         );
     }
 
