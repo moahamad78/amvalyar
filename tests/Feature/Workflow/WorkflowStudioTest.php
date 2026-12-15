@@ -11,6 +11,8 @@ use App\Models\Company;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\Workflow;
+use App\Models\WorkflowGraphEdge;
+use App\Models\WorkflowGraphNode;
 use App\Models\WorkflowStep;
 use App\Services\WorkflowGraphDesignerService;
 use App\Services\WorkflowReadinessService;
@@ -134,6 +136,93 @@ final class WorkflowStudioTest extends TestCase
         self::assertSame(['return_first', 'return_choose'], $step->settings['rejection_actions']);
         self::assertSame('return_first', $step->rejection_action);
     }
+
+    /**
+     * بوم باید مسیر بازگشت را هم نشان دهد: مرحله‌ای که «بازگشت به مرحله اول»
+     * را مجاز می‌داند، یک خط چین به گره شروع می‌گیرد.
+     */
+    public function test_the_canvas_draws_the_return_line_to_the_start_node(): void
+    {
+        [$workflow, $actor] = $this->workflowWithSteps();
+
+        $step = $workflow->steps()->where('code', 'FINANCE')->firstOrFail();
+
+        $step->update([
+            'settings' => [
+                'approval_mode' => 'single',
+                'rejection_actions' => ['return_first'],
+            ],
+        ]);
+
+        $start = WorkflowGraphNode::query()->create([
+            'workflow_id' => $workflow->id,
+            'workflow_step_id' => null,
+            'node_key' => 'start',
+            'node_type' => 'start',
+            'label' => 'شروع',
+            'position_x' => 40,
+            'position_y' => 40,
+            'is_active' => true,
+        ]);
+
+        $stepNode = WorkflowGraphNode::query()->create([
+            'workflow_id' => $workflow->id,
+            'workflow_step_id' => $step->id,
+            'node_key' => 'step-finance',
+            'node_type' => 'approval',
+            'label' => $step->name,
+            'position_x' => 240,
+            'position_y' => 40,
+            'is_active' => true,
+        ]);
+
+        $end = WorkflowGraphNode::query()->create([
+            'workflow_id' => $workflow->id,
+            'workflow_step_id' => null,
+            'node_key' => 'end',
+            'node_type' => 'end',
+            'label' => 'پایان',
+            'position_x' => 440,
+            'position_y' => 40,
+            'is_active' => true,
+        ]);
+
+        WorkflowGraphEdge::query()->create([
+            'workflow_id' => $workflow->id,
+            'source_node_id' => $start->id,
+            'target_node_id' => $stepNode->id,
+            'transition_key' => 'default',
+            'sort_order' => 10,
+            'is_active' => true,
+        ]);
+
+        WorkflowGraphEdge::query()->create([
+            'workflow_id' => $workflow->id,
+            'source_node_id' => $stepNode->id,
+            'target_node_id' => $end->id,
+            'transition_key' => 'default',
+            'sort_order' => 20,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($actor);
+        view()->share('errors', new ViewErrorBag());
+        $request = Request::create('/workflows/'.$workflow->id.'/edit', 'GET');
+        $request->setUserResolver(static fn () => $actor);
+
+        $html = app(WorkflowController::class)->edit(
+            $request,
+            $workflow->fresh(),
+            app(WorkflowReadinessService::class),
+            app(WorkflowGraphDesignerService::class)
+        )->render();
+
+        self::assertStringContainsString('workflow-graph-return-edge', $html);
+        self::assertStringContainsString('data-return-source="'.$stepNode->id.'"', $html);
+        self::assertStringContainsString('data-return-target="'.$start->id.'"', $html);
+        self::assertStringContainsString('خط چین نارنجی: مسیر بازگشت هنگام رد', $html);
+    }
+
 
     public function test_reordering_nodes_creates_a_new_workflow_version(): void
     {

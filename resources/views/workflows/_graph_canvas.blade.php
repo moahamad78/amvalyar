@@ -2,6 +2,81 @@
     $graphNodes = $workflowGraph['nodes'];
     $graphEdges = $workflowGraph['edges'];
     $viewport = $workflow->canvas_viewport ?? ['x' => 0, 'y' => 0, 'zoom' => 1];
+
+    /*
+     * مسیر بازگشت هنگام رد.
+     *
+     * هر مرحله‌ای که «بازگشت به مرحله اول»، «بازگشت به درخواست‌کننده» یا
+     * «بازگشت به مرحله قبل» را مجاز می‌داند، یک خط چین برگشتی روی بوم
+     * می‌گیرد تا طراح مقصد رد را ببیند، نه فقط مسیر رفت تا پایان.
+     */
+
+    $graphNodesById = [];
+    $graphIncomingByTarget = [];
+    $graphStartNode = null;
+
+    foreach ($graphNodes as $graphNode) {
+        $graphNodesById[(int) $graphNode->id] = $graphNode;
+
+        if ($graphNode->node_type === 'start' && $graphStartNode === null) {
+            $graphStartNode = $graphNode;
+        }
+
+    }
+
+    foreach ($graphEdges as $graphEdge) {
+        $graphIncomingByTarget[(int) $graphEdge->target_node_id][] = $graphEdge;
+    }
+
+    $graphReturnEdges = [];
+
+    foreach ($graphNodes as $graphNode) {
+        $graphStep = $graphNode->workflowStep;
+
+        if ($graphStep === null || in_array($graphNode->node_type, ['start', 'end'], true)) {
+            continue;
+        }
+
+        $graphActions = $graphStep->settings['rejection_actions'] ?? null;
+
+        $graphActions = is_array($graphActions) && $graphActions !== []
+            ? $graphActions
+            : [$graphStep->rejection_action];
+
+        $returnTarget = null;
+        $returnLabel = null;
+
+        if (in_array('return_first', $graphActions, true)) {
+            $returnTarget = $graphStartNode;
+            $returnLabel = 'بازگشت به مرحله اول';
+        } elseif (in_array('return_requester', $graphActions, true)) {
+            $returnTarget = $graphStartNode;
+            $returnLabel = 'بازگشت به درخواست‌کننده';
+        } elseif (in_array('return_previous', $graphActions, true)) {
+            $previousEdge = null;
+
+            foreach ($graphIncomingByTarget[(int) $graphNode->id] ?? [] as $candidateEdge) {
+                if ($previousEdge === null || $candidateEdge->transition_key === 'default') {
+                    $previousEdge = $candidateEdge;
+                }
+            }
+
+            if ($previousEdge !== null) {
+                $returnTarget = $graphNodesById[(int) $previousEdge->source_node_id] ?? null;
+                $returnLabel = 'بازگشت به مرحله قبل';
+            }
+        }
+
+        if ($returnTarget === null || (int) $returnTarget->id === (int) $graphNode->id) {
+            continue;
+        }
+
+        $graphReturnEdges[] = [
+            'source' => (int) $graphNode->id,
+            'target' => (int) $returnTarget->id,
+            'label' => $returnLabel,
+        ];
+    }
 @endphp
 
 <section class="view-panel" id="view-canvas">
@@ -9,6 +84,9 @@
         <div class="graph-toolbar-group">
             <span class="graph-toolbar-label">بوم طراحی</span>
             <span class="graph-toolbar-note">{{ $graphValidation['node_count'] }} گره · {{ $graphValidation['edge_count'] }} اتصال · برای جابه‌جایی، فضای خالی را بکشید.</span>
+            @if($graphReturnEdges !== [])
+                <span class="graph-toolbar-note graph-toolbar-legend">خط چین نارنجی: مسیر بازگشت هنگام رد</span>
+            @endif
         </div>
         <div class="graph-toolbar-actions">
             <button type="button" class="graph-tool" id="graph-zoom-out" title="کوچک‌نمایی">−</button>
@@ -75,7 +153,13 @@
                         <marker id="workflow-graph-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
                             <path d="M0,0 L10,5 L0,10 z" fill="#5f7592"></path>
                         </marker>
+                        <marker id="workflow-graph-return-arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+                            <path d="M0,0 L10,5 L0,10 z" fill="#f59e0b"></path>
+                        </marker>
                     </defs>
+                    @foreach($graphReturnEdges as $returnEdge)
+                        <path class="workflow-graph-return-edge" data-return-source="{{ $returnEdge['source'] }}" data-return-target="{{ $returnEdge['target'] }}"><title>{{ $returnEdge['label'] }}</title></path>
+                    @endforeach
                     @foreach($graphEdges as $edge)
                         <path class="workflow-graph-edge" data-edge-id="{{ $edge->id }}" data-source="{{ $edge->source_node_id }}" data-target="{{ $edge->target_node_id }}" data-label="{{ $edge->label }}" data-edge-label="{{ $edge->label }}" data-transition-key="{{ $edge->transition_key }}" data-conditions="{{ $edge->conditions ? json_encode($edge->conditions, JSON_UNESCAPED_UNICODE) : '' }}"></path><path class="workflow-graph-edge-hit" data-hit-for="{{ $edge->id }}"></path>
                     @endforeach

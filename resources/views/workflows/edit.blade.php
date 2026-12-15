@@ -90,7 +90,7 @@
 <style>
 /* Ports are physical connection handles, not RTL text: input is left, output is right. */
 .graph-port-in{left:-6px;right:auto}.graph-port-out{right:-6px;left:auto}
-.workflow-graph-edges{pointer-events:auto}
+.workflow-graph-edges{pointer-events:auto}.workflow-graph-return-edge{fill:none;stroke:#f59e0b;stroke-width:2;stroke-dasharray:7 5;opacity:.85;pointer-events:none}.graph-toolbar-legend{color:#f59e0b}
 .workflow-graph-edge{pointer-events:stroke;cursor:pointer}.workflow-graph-edge-hit{fill:none;stroke:transparent;stroke-width:18;pointer-events:stroke;cursor:pointer}.workflow-graph-edge.selected{stroke:#38bdf8;stroke-width:3}
 .workflow-graph-node.connection-source{border-color:#fbbf24!important;box-shadow:0 0 0 4px rgba(251,191,36,.2),0 14px 31px rgba(0,0,0,.32)}
 .graph-validation{display:flex;align-items:flex-start;gap:10px;margin:12px 14px;padding:11px 13px;border:1px solid;border-radius:11px;background:rgba(15,23,42,.52)}
@@ -263,6 +263,13 @@ document.addEventListener('DOMContentLoaded',()=>{
      const from=pointFor(source,'out'),to=pointFor(target,'in'),bend=Math.max(80,Math.abs(to.x-from.x)*.42);
      const line=`M ${from.x} ${from.y} C ${from.x+bend} ${from.y}, ${to.x-bend} ${to.y}, ${to.x} ${to.y}`;path.setAttribute('d',line);edges.querySelector(`path.workflow-graph-edge-hit[data-hit-for="${path.dataset.edgeId}"]`)?.setAttribute('d',line);
      path.setAttribute('marker-end','url(#workflow-graph-arrow)');path.classList.remove('d-none');
+   });
+   /* خط چین بازگشت: از لبهٔ ورودی مرحله به لبهٔ خروجی مقصد رد، با قوس پایین‌تر تا روی مسیر رفت نیفتد. */
+   edges.querySelectorAll('path.workflow-graph-return-edge').forEach(path=>{
+     const source=nodeById(path.dataset.returnSource),target=nodeById(path.dataset.returnTarget);
+     if(!source||!target){path.classList.add('d-none');return}
+     const from=pointFor(source,'in'),to=pointFor(target,'out'),bend=Math.max(90,Math.abs(from.x-to.x)*.45),drop=Math.max(70,Math.abs(from.y-to.y)+70);
+     const line=`M ${from.x} ${from.y} C ${from.x-bend} ${from.y+drop}, ${to.x+bend} ${to.y+drop}, ${to.x} ${to.y}`;path.setAttribute('d',line);path.setAttribute('marker-end','url(#workflow-graph-return-arrow)');path.classList.remove('d-none');
    });
  }
  async function persist(){
