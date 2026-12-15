@@ -97,6 +97,44 @@ final class WorkflowStudioTest extends TestCase
         self::assertSame('keep', $step->fresh()->settings['custom_key']);
     }
 
+    public function test_step_form_persists_several_rejection_behaviors(): void
+    {
+        [$workflow, $actor] = $this->workflowWithSteps();
+
+        $step = WorkflowStep::query()->create([
+            'workflow_id' => $workflow->id,
+            'name' => 'بازبینی آزمون',
+            'code' => 'REVIEW',
+            'step_type' => 'approval',
+            'approver_type' => 'requester',
+            'approver_reference_id' => null,
+            'sort_order' => 30,
+            'is_required' => true,
+            'is_active' => true,
+            'rejection_action' => 'terminate',
+        ]);
+
+        $this->actingAs($actor)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->put(route('workflows.steps.update', [$workflow, $step]), [
+                'name' => $step->name,
+                'code' => $step->code,
+                'step_type' => 'approval',
+                'approver_type' => 'requester',
+                'approval_mode' => 'single',
+                'rejection_actions' => ['return_first', 'return_choose'],
+                'due_hours' => 24,
+                'is_required' => '1',
+                'is_active' => '1',
+            ])
+            ->assertRedirect();
+
+        $step->refresh();
+
+        self::assertSame(['return_first', 'return_choose'], $step->settings['rejection_actions']);
+        self::assertSame('return_first', $step->rejection_action);
+    }
+
     public function test_reordering_nodes_creates_a_new_workflow_version(): void
     {
         [$workflow, $actor] = $this->workflowWithSteps();

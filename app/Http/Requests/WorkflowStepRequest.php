@@ -7,6 +7,7 @@ namespace App\Http\Requests;
 use App\Models\Employee;
 use App\Models\Role;
 use App\Models\Workflow;
+use App\Services\WorkflowRuntimeService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -115,13 +116,31 @@ final class WorkflowStepRequest extends FormRequest
                 'boolean',
             ],
 
+            /*
+            |--------------------------------------------------------------------------
+            | Rejection Behaviors
+            |--------------------------------------------------------------------------
+            |
+            | هر مرحله می‌تواند چند رفتار رد داشته باشد؛ تأییدکننده هنگام رد
+            | یکی را انتخاب می‌کند. ستون قدیمی rejection_action برای سازگاری
+            | با کد و دادهٔ قبلی نگه داشته می‌شود و اولین انتخاب را می‌گیرد.
+            */
+
             'rejection_action' => [
+                'nullable',
+                Rule::in(array_keys(WorkflowRuntimeService::REJECTION_LABELS)),
+            ],
+
+            'rejection_actions' => [
+                'nullable',
+                'array',
+                'min:1',
+            ],
+
+            'rejection_actions.*' => [
                 'required',
-                Rule::in([
-                    'terminate',
-                    'return_previous',
-                    'return_requester',
-                ]),
+                'string',
+                Rule::in(array_keys(WorkflowRuntimeService::REJECTION_LABELS)),
             ],
 
             'due_hours' => [
@@ -157,6 +176,19 @@ final class WorkflowStepRequest extends FormRequest
             function (
                 Validator $validator
             ): void {
+
+                if (
+                    !$this->filled('rejection_action')
+                    &&
+                    !$this->filled('rejection_actions')
+                ) {
+
+                    $validator->errors()->add(
+                        'rejection_action',
+                        'حداقل یک رفتار برای رد درخواست انتخاب کنید.'
+                    );
+                }
+
 
                 /*
                 |--------------------------------------------------------------------------
@@ -441,11 +473,14 @@ final class WorkflowStepRequest extends FormRequest
             'approver_reference_id.min' =>
                 'شناسه مرجع تأییدکننده معتبر نیست.',
 
-            'rejection_action.required' =>
-                'رفتار زمان رد درخواست را مشخص کنید.',
-
             'rejection_action.in' =>
                 'رفتار انتخاب‌شده برای رد درخواست معتبر نیست.',
+
+            'rejection_actions.min' =>
+                'حداقل یک رفتار برای رد درخواست انتخاب کنید.',
+
+            'rejection_actions.*.in' =>
+                'یکی از رفتارهای انتخاب‌شده برای رد درخواست معتبر نیست.',
 
             'due_hours.integer' =>
                 'مهلت انجام باید برحسب ساعت و به‌صورت عدد صحیح باشد.',

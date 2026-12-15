@@ -539,6 +539,133 @@ final class WorkflowGraphRuntimeTest extends TestCase
 
 
     /**
+     * مرحله می‌تواند چند رفتار رد داشته باشد؛ تأییدکننده هنگام رد یکی را
+     * از کارتابل انتخاب می‌کند و رفتاری که برای این مرحله مجاز نیست رد می‌شود.
+     */
+    public function test_the_approver_can_pick_one_of_the_allowed_rejection_behaviors(): void
+    {
+        [$workflow, $actor, $employee, $steps] = $this->fixture();
+
+        $steps['c']->update([
+            'rejection_action' => 'terminate',
+            'settings' => [
+                'approval_mode' => 'single',
+                'rejection_actions' => ['terminate', 'return_first'],
+            ],
+        ]);
+
+        $start = $this->node($workflow, 'start', 'start', null);
+        $nodeA = $this->node($workflow, 'step-a', 'approval', $steps['a']->id);
+        $nodeB = $this->node($workflow, 'step-b', 'approval', $steps['b']->id);
+        $nodeC = $this->node($workflow, 'step-c', 'approval', $steps['c']->id);
+        $end = $this->node($workflow, 'end', 'end', null);
+
+        $this->edge($workflow, $start, $nodeA, 10);
+        $this->edge($workflow, $nodeA, $nodeB, 20);
+        $this->edge($workflow, $nodeB, $nodeC, 30);
+        $this->edge($workflow, $nodeC, $end, 40);
+
+        $instance = $this->start($workflow, $actor, $employee);
+        $instance = $this->approve($instance, $actor, $employee);
+        $instance = $this->approve($instance, $actor, $employee);
+
+        $fresh = $instance->fresh(['steps']);
+
+        $this->actingAs($actor)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->get(route('approvals.show', $this->step($fresh, $steps['c'])))
+            ->assertOk()
+            ->assertSee('در صورت رد، چه اتفاقی بیفتد؟')
+            ->assertSee('بازگشت به مرحلهٔ اول');
+
+        /* رفتاری که برای این مرحله تیک نخورده، پذیرفته نمی‌شود. */
+        $this->actingAs($actor)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->post(route('approvals.act', $this->step($fresh, $steps['c'])), [
+                'action' => 'reject',
+                'rejection_action' => 'return_previous',
+            ])
+            ->assertSessionHasErrors('rejection_action');
+
+        self::assertSame(
+            $this->stepId($fresh, $steps['c']),
+            (int) $fresh->fresh()->current_step_id
+        );
+
+        $this->actingAs($actor)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->post(route('approvals.act', $this->step($fresh, $steps['c'])), [
+                'action' => 'reject',
+                'rejection_action' => 'return_first',
+            ])
+            ->assertRedirect(route('approvals.index'));
+
+        $fresh = $instance->fresh(['steps']);
+
+        self::assertSame($this->stepId($fresh, $steps['a']), (int) $fresh->current_step_id);
+        self::assertSame('pending', $this->step($fresh, $steps['a'])->status);
+        self::assertSame('waiting', $this->step($fresh, $steps['c'])->status);
+    }
+
+
+    /**
+     * با رفتار «انتخاب مرحله»، تأییدکننده خودش مرحلهٔ مقصد را از فهرست
+     * مراحل همین گردش انتخاب می‌کند.
+     */
+    public function test_the_approver_can_choose_the_step_to_return_to(): void
+    {
+        [$workflow, $actor, $employee, $steps] = $this->fixture();
+
+        $steps['b']->update([
+            'rejection_action' => 'return_choose',
+            'settings' => [
+                'approval_mode' => 'single',
+                'rejection_actions' => ['return_choose'],
+            ],
+        ]);
+
+        $start = $this->node($workflow, 'start', 'start', null);
+        $nodeA = $this->node($workflow, 'step-a', 'approval', $steps['a']->id);
+        $nodeB = $this->node($workflow, 'step-b', 'approval', $steps['b']->id);
+        $nodeC = $this->node($workflow, 'step-c', 'approval', $steps['c']->id);
+        $end = $this->node($workflow, 'end', 'end', null);
+
+        $this->edge($workflow, $start, $nodeA, 10);
+        $this->edge($workflow, $nodeA, $nodeB, 20);
+        $this->edge($workflow, $nodeB, $nodeC, 30);
+        $this->edge($workflow, $nodeC, $end, 40);
+
+        $instance = $this->start($workflow, $actor, $employee);
+        $instance = $this->approve($instance, $actor, $employee);
+
+        $fresh = $instance->fresh(['steps']);
+
+        $this->actingAs($actor)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->get(route('approvals.show', $this->step($fresh, $steps['b'])))
+            ->assertOk()
+            ->assertSee('بازگشت به کدام مرحله؟')
+            ->assertSee('مرحله A')
+            ->assertSee('مرحله C');
+
+        $this->actingAs($actor)
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->post(route('approvals.act', $this->step($fresh, $steps['b'])), [
+                'action' => 'reject',
+                'rejection_action' => 'return_choose',
+                'return_step_id' => $this->stepId($fresh, $steps['a']),
+            ])
+            ->assertRedirect(route('approvals.index'));
+
+        $fresh = $instance->fresh(['steps']);
+
+        self::assertSame($this->stepId($fresh, $steps['a']), (int) $fresh->current_step_id);
+        self::assertSame('pending', $this->step($fresh, $steps['a'])->status);
+        self::assertSame('waiting', $this->step($fresh, $steps['b'])->status);
+    }
+
+
+    /**
      * start → A → (default: پایان) و (شاخهٔ شرطی: B) → پایان
      *
      * @param array{a: WorkflowStep, b: WorkflowStep, c: WorkflowStep} $steps

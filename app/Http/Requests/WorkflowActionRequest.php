@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests;
 
+use App\Services\WorkflowRuntimeService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -51,6 +52,27 @@ final class WorkflowActionRequest extends FormRequest
 
             /*
             |--------------------------------------------------------------------------
+            | Rejection Behavior
+            |--------------------------------------------------------------------------
+            |
+            | مرحله می‌تواند چند رفتار رد داشته باشد؛ تأییدکننده یکی را می‌فرستد.
+            | مجاز بودن آن با تنظیمات همان مرحله در سرویس گردش بررسی می‌شود.
+            */
+
+            'rejection_action' => [
+                'nullable',
+                'string',
+                Rule::in(array_keys(WorkflowRuntimeService::REJECTION_LABELS)),
+            ],
+
+            'return_step_id' => [
+                'nullable',
+                'integer',
+                'min:1',
+            ],
+
+            /*
+            |--------------------------------------------------------------------------
             | Inventory Request Item Decisions
             |--------------------------------------------------------------------------
             */
@@ -94,6 +116,12 @@ final class WorkflowActionRequest extends FormRequest
 
             'transition_key.max' =>
                 'کلید شاخه بیش از حد مجاز است.',
+
+            'rejection_action.in' =>
+                'رفتار انتخاب‌شده برای رد درخواست معتبر نیست.',
+
+            'return_step_id.integer' =>
+                'مرحلهٔ بازگشت معتبر نیست.',
 
             'items.*.approved_quantity.numeric' =>
                 'تعداد تأییدشده باید عدد باشد.',

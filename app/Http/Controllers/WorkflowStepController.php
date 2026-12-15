@@ -91,8 +91,19 @@ final class WorkflowStepController extends Controller
 
         unset($data['approval_mode']);
 
+        $rejectionActions =
+            $this->rejectionActions(
+                $data
+            );
+
+        unset($data['rejection_actions']);
+
+        $data['rejection_action'] =
+            $rejectionActions[0];
+
         $data['settings'] = [
             'approval_mode' => $approvalMode,
+            'rejection_actions' => $rejectionActions,
         ];
 
 
@@ -238,6 +249,16 @@ final class WorkflowStepController extends Controller
 
         unset($data['approval_mode']);
 
+        $rejectionActions =
+            $this->rejectionActions(
+                $data
+            );
+
+        unset($data['rejection_actions']);
+
+        $data['rejection_action'] =
+            $rejectionActions[0];
+
         $existingSettings =
             is_array($step->settings)
                 ? $step->settings
@@ -245,6 +266,9 @@ final class WorkflowStepController extends Controller
 
         $existingSettings['approval_mode'] =
             $approvalMode;
+
+        $existingSettings['rejection_actions'] =
+            $rejectionActions;
 
         $data['settings'] =
             $existingSettings;
@@ -456,6 +480,41 @@ final class WorkflowStepController extends Controller
             'ok' => true,
         ]);
     }
+
+    /**
+     * رفتارهای رد انتخاب‌شده در فرم؛ اولین انتخاب رفتار پیش‌فرض می‌شود.
+     *
+     * @param array<string, mixed> $data
+     * @return list<string>
+     */
+    private function rejectionActions(
+        array $data
+    ): array {
+
+        $actions =
+            $data['rejection_actions']
+            ?? [];
+
+
+        if (
+            $actions === []
+            &&
+            !empty($data['rejection_action'])
+        ) {
+
+            $actions = [
+                $data['rejection_action'],
+            ];
+        }
+
+
+        return array_values(
+            array_unique(
+                $actions ?: ['terminate']
+            )
+        );
+    }
+
 
     private function ensureVisible(
         User $user,

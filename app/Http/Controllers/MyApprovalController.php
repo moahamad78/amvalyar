@@ -136,7 +136,8 @@ final class MyApprovalController extends Controller
     public function show(
         Request $request,
         WorkflowInstanceStep $step,
-        WorkflowInstanceGraphService $instanceGraphService
+        WorkflowInstanceGraphService $instanceGraphService,
+        WorkflowRuntimeService $runtimeService
     ): View {
 
         $user =
@@ -339,6 +340,37 @@ final class MyApprovalController extends Controller
 
         /*
         |--------------------------------------------------------------------------
+        | Rejection Choices
+        |--------------------------------------------------------------------------
+        |
+        | مرحله می‌تواند چند رفتار رد داشته باشد؛ تأییدکننده یکی را انتخاب
+        | می‌کند. برای «انتخاب مرحله» فهرست مرحله‌های همین گردش را هم می‌دهیم.
+        */
+
+        $rejectionChoices =
+            $runtimeService->rejectionChoices(
+                $step
+            );
+
+
+        $returnStepOptions =
+            $step->instance->steps
+                ->where(
+                    'id',
+                    '!=',
+                    $step->id
+                )
+                ->sortBy(
+                    [
+                        ['sort_order', 'asc'],
+                        ['id', 'asc'],
+                    ]
+                )
+                ->values();
+
+
+        /*
+        |--------------------------------------------------------------------------
         | Chosen branch of a role_all step
         |--------------------------------------------------------------------------
         |
@@ -408,7 +440,9 @@ final class MyApprovalController extends Controller
                 'warehouseAllocations',
                 'requesterReceiptAllocations',
                 'transitionOptions',
-                'chosenTransition'
+                'chosenTransition',
+                'rejectionChoices',
+                'returnStepOptions'
             )
         );
     }
@@ -466,6 +500,22 @@ final class MyApprovalController extends Controller
                 : null;
 
 
+        $rejectionAction =
+            $request->filled('rejection_action')
+                ? $request->string(
+                    'rejection_action'
+                )->toString()
+                : null;
+
+
+        $returnStepId =
+            $request->filled('return_step_id')
+                ? (int) $request->input(
+                    'return_step_id'
+                )
+                : null;
+
+
         return DB::transaction(
             function () use (
                 $request,
@@ -476,7 +526,9 @@ final class MyApprovalController extends Controller
                 $user,
                 $action,
                 $comment,
-                $transitionKey
+                $transitionKey,
+                $rejectionAction,
+                $returnStepId
             ): RedirectResponse {
 
                 /*
@@ -716,7 +768,13 @@ final class MyApprovalController extends Controller
                         $user,
 
                     comment:
-                        $comment
+                        $comment,
+
+                    rejectionAction:
+                        $rejectionAction,
+
+                    returnStepId:
+                        $returnStepId
                 );
 
 

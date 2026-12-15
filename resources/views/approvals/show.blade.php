@@ -1239,6 +1239,72 @@ $actionLabels = [
                                 @endif
 
 
+                                @if(($rejectionChoices ?? []) !== [] && count($rejectionChoices) > 1)
+
+                                    <div class="mb-3">
+
+                                        <label class="form-label" for="rejection-action">
+                                            در صورت رد، چه اتفاقی بیفتد؟
+                                        </label>
+
+                                        <select
+                                            id="rejection-action"
+                                            name="rejection_action"
+                                            class="form-select"
+                                        >
+                                            @foreach($rejectionChoices as $choice)
+
+                                                <option value="{{ $choice['key'] }}">
+                                                    {{ $choice['label'] }}
+                                                </option>
+
+                                            @endforeach
+                                        </select>
+
+                                        <div class="form-text">
+                                            این گزینه‌ها را طراح گردش کاری برای این مرحله انتخاب کرده است.
+                                        </div>
+
+                                    </div>
+
+                                @elseif(($rejectionChoices ?? []) !== [])
+
+                                    <input
+                                        type="hidden"
+                                        name="rejection_action"
+                                        value="{{ $rejectionChoices[0]['key'] }}"
+                                    >
+
+                                @endif
+
+
+                                @if(in_array('return_choose', array_column($rejectionChoices ?? [], 'key'), true))
+
+                                    <div class="mb-3">
+
+                                        <label class="form-label" for="return-step-id">
+                                            بازگشت به کدام مرحله؟
+                                        </label>
+
+                                        <select
+                                            id="return-step-id"
+                                            name="return_step_id"
+                                            class="form-select"
+                                        >
+                                            @foreach($returnStepOptions ?? [] as $returnOption)
+
+                                                <option value="{{ $returnOption->id }}">
+                                                    {{ $returnOption->name }}
+                                                </option>
+
+                                            @endforeach
+                                        </select>
+
+                                    </div>
+
+                                @endif
+
+
                                 <div class="d-flex gap-2 flex-wrap">
 
                                     <button

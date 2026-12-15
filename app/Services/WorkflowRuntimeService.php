@@ -16,6 +16,19 @@ use Illuminate\Validation\ValidationException;
 
 final class WorkflowRuntimeService
 {
+    /**
+     * رفتارهایی که مرحله می‌تواند هنگام رد داشته باشد. ترتیب همان ترتیب
+     * نمایش در فرم است؛ اولین انتخاب، رفتار پیش‌فرض آن مرحله می‌شود.
+     */
+    public const REJECTION_LABELS = [
+        'terminate' => 'پایان فرآیند',
+        'return_previous' => 'بازگشت به مرحلهٔ قبل',
+        'return_first' => 'بازگشت به مرحلهٔ اول',
+        'return_choose' => 'انتخاب مرحله',
+        'return_requester' => 'بازگشت به درخواست‌کننده',
+    ];
+
+
     public function __construct(
         private readonly WorkflowApproverResolver $approverResolver,
         private readonly AssetMovementFinalizer $assetMovementFinalizer,
@@ -601,7 +614,9 @@ final class WorkflowRuntimeService
         WorkflowInstance $instance,
         ?Employee $actorEmployee = null,
         ?User $actorUser = null,
-        ?string $comment = null
+        ?string $comment = null,
+        ?string $rejectionAction = null,
+        ?int $returnStepId = null
     ): WorkflowInstance {
 
         return DB::transaction(
@@ -609,7 +624,9 @@ final class WorkflowRuntimeService
                 $instance,
                 $actorEmployee,
                 $actorUser,
-                $comment
+                $comment,
+                $rejectionAction,
+                $returnStepId
             ): WorkflowInstance {
 
                 $instance =
@@ -637,6 +654,13 @@ final class WorkflowRuntimeService
                     $actorEmployee,
                     $actorUser
                 );
+
+
+                $rejectionAction =
+                    $this->resolveRejectionAction(
+                        $step,
+                        $rejectionAction
+                    );
 
 
                 if (
@@ -700,13 +724,13 @@ final class WorkflowRuntimeService
 
                     metadata: [
                         'rejection_action' =>
-                            $step->rejection_action,
+                            $rejectionAction,
                     ]
                 );
 
 
                 return match (
-                    $step->rejection_action
+                    $rejectionAction
                 ) {
 
                     'return_previous' =>
@@ -715,12 +739,20 @@ final class WorkflowRuntimeService
                             $step
                         ),
 
-                    'return_requester' =>
-                        $this->finishRejected(
-                            $instance
+                    'return_first' =>
+                        $this->returnToFirstStep(
+                            $instance,
+                            $step
                         ),
 
-                    'terminate' =>
+                    'return_choose' =>
+                        $this->returnToChosenStep(
+                            $instance,
+                            $step,
+                            $returnStepId
+                        ),
+
+                    'return_requester', 'terminate' =>
                         $this->finishRejected(
                             $instance
                         ),
@@ -761,13 +793,131 @@ final class WorkflowRuntimeService
         }
 
 
+        return $this->returnToStep(
+            $instance,
+            $rejectedStep,
+            $previousStep
+        );
+    }
+
+
+    private function returnToFirstStep(
+        WorkflowInstance $instance,
+        WorkflowInstanceStep $rejectedStep
+    ): WorkflowInstance {
+
+        $firstStep =
+            WorkflowInstanceStep::query()
+                ->where(
+                    'workflow_instance_id',
+                    $instance->id
+                )
+                ->orderBy(
+                    'sort_order'
+                )
+                ->orderBy(
+                    'id'
+                )
+                ->first();
+
+
+        if (
+            $firstStep === null
+            ||
+            (int) $firstStep->id === (int) $rejectedStep->id
+        ) {
+
+            return $this->finishRejected(
+                $instance
+            );
+        }
+
+
+        return $this->returnToStep(
+            $instance,
+            $rejectedStep,
+            $firstStep
+        );
+    }
+
+
+    private function returnToChosenStep(
+        WorkflowInstance $instance,
+        WorkflowInstanceStep $rejectedStep,
+        ?int $returnStepId
+    ): WorkflowInstance {
+
+        if ($returnStepId === null) {
+
+            throw ValidationException::withMessages([
+                'return_step_id' =>
+                    'مرحله‌ای که درخواست باید به آن برگردد را انتخاب کنید.',
+            ]);
+        }
+
+
+        $targetStep =
+            WorkflowInstanceStep::query()
+                ->where(
+                    'workflow_instance_id',
+                    $instance->id
+                )
+                ->whereKey(
+                    $returnStepId
+                )
+                ->first();
+
+
+        if ($targetStep === null) {
+
+            throw ValidationException::withMessages([
+                'return_step_id' =>
+                    'مرحله انتخاب‌شده در این گردش کاری وجود ندارد.',
+            ]);
+        }
+
+
+        if (
+            (int) $targetStep->id
+            ===
+            (int) $rejectedStep->id
+        ) {
+
+            throw ValidationException::withMessages([
+                'return_step_id' =>
+                    'بازگشت به همان مرحلهٔ ردشده معنا ندارد.',
+            ]);
+        }
+
+
+        return $this->returnToStep(
+            $instance,
+            $rejectedStep,
+            $targetStep
+        );
+    }
+
+
+    /**
+     * مرحلهٔ هدف را دوباره فعال می‌کند و مرحلهٔ ردشده را در انتظار می‌گذارد.
+     */
+    private function returnToStep(
+        WorkflowInstance $instance,
+        WorkflowInstanceStep $rejectedStep,
+        WorkflowInstanceStep $targetStep
+    ): WorkflowInstance {
+
+        $fromStatus =
+            $targetStep->status;
+
+
         /*
         |--------------------------------------------------------------------------
-        | Previous step becomes active again
+        | Target step becomes active again
         |--------------------------------------------------------------------------
         */
 
-        $previousStep->update([
+        $targetStep->update([
             'status' =>
                 'waiting',
 
@@ -799,13 +949,13 @@ final class WorkflowRuntimeService
 
         $this->reopenSkippedSteps(
             $instance,
-            $previousStep
+            $targetStep
         );
 
 
         $this->activateStep(
             $instance,
-            $previousStep
+            $targetStep
         );
 
 
@@ -814,13 +964,13 @@ final class WorkflowRuntimeService
                 $instance,
 
             step:
-                $previousStep,
+                $targetStep,
 
             action:
                 'reactivate',
 
             fromStatus:
-                'approved',
+                $fromStatus,
 
             toStatus:
                 'pending',
@@ -838,7 +988,7 @@ final class WorkflowRuntimeService
 
         $instance->update([
             'current_step_id' =>
-                $previousStep->id,
+                $targetStep->id,
         ]);
 
 
@@ -846,6 +996,118 @@ final class WorkflowRuntimeService
             'steps',
             'currentStep',
         ]);
+    }
+
+
+    /**
+     * رفتارهای مجاز رد برای یک مرحله؛ اگر مرحله فقط ستون قدیمی را داشته باشد،
+     * همان یک رفتار مجاز است.
+     *
+     * @return list<string>
+     */
+    private function allowedRejectionActions(
+        WorkflowInstanceStep $step
+    ): array {
+
+        $configured =
+            $step->settings['rejection_actions']
+            ?? null;
+
+
+        $allowed =
+            is_array($configured)
+                ? array_values(
+                    array_filter(
+                        $configured,
+                        fn ($action) =>
+                            is_string($action)
+                            && array_key_exists(
+                                $action,
+                                self::REJECTION_LABELS
+                            )
+                    )
+                )
+                : [];
+
+
+        if ($allowed === []) {
+
+            $allowed =
+                array_key_exists(
+                    (string) $step->rejection_action,
+                    self::REJECTION_LABELS
+                )
+                    ? [(string) $step->rejection_action]
+                    : ['terminate'];
+        }
+
+
+        return $allowed;
+    }
+
+
+    private function resolveRejectionAction(
+        WorkflowInstanceStep $step,
+        ?string $requested
+    ): string {
+
+        $allowed =
+            $this->allowedRejectionActions(
+                $step
+            );
+
+
+        if (
+            $requested !== null
+            &&
+            !in_array(
+                $requested,
+                $allowed,
+                true
+            )
+        ) {
+
+            throw ValidationException::withMessages([
+                'rejection_action' =>
+                    'این رفتار رد برای این مرحله مجاز نیست.',
+            ]);
+        }
+
+
+        if ($requested !== null) {
+
+            return $requested;
+        }
+
+
+        return in_array(
+            (string) $step->rejection_action,
+            $allowed,
+            true
+        )
+            ? (string) $step->rejection_action
+            : $allowed[0];
+    }
+
+
+    /**
+     * گزینه‌های رد برای فرم کارتابل.
+     *
+     * @return list<array{key: string, label: string}>
+     */
+    public function rejectionChoices(
+        WorkflowInstanceStep $step
+    ): array {
+
+        return array_map(
+            fn (string $key) => [
+                'key' => $key,
+                'label' => self::REJECTION_LABELS[$key],
+            ],
+            $this->allowedRejectionActions(
+                $step
+            )
+        );
     }
 
 

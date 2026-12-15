@@ -111,7 +111,7 @@
                             data-approver-type="{{ $step->approver_type }}"
                             data-approver-reference="{{ $step->approver_reference_id }}"
                             data-due-hours="{{ $step->due_hours }}"
-                            data-rejection="{{ $step->rejection_action }}"
+                            data-rejection-actions="{{ implode(',', $step->settings['rejection_actions'] ?? [$step->rejection_action]) }}"
                             data-description="{{ $step->description }}"
                             data-required="{{ $step->is_required ? '1' : '0' }}"
                             data-active="{{ $step->is_active ? '1' : '0' }}"
