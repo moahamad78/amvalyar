@@ -147,6 +147,9 @@ final class WorkflowStudioTest extends TestCase
 
         $step = $workflow->steps()->where('code', 'FINANCE')->firstOrFail();
 
+        /* مرحلهٔ مالی مرحلهٔ دوم است تا «بازگشت به مرحله اول» مقصد جدا داشته باشد. */
+        $workflow->steps()->where('code', 'NOTIFY')->update(['sort_order' => 5]);
+
         $step->update([
             'settings' => [
                 'approval_mode' => 'single',
@@ -205,22 +208,35 @@ final class WorkflowStudioTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->actingAs($actor);
-        view()->share('errors', new ViewErrorBag());
-        $request = Request::create('/workflows/'.$workflow->id.'/edit', 'GET');
-        $request->setUserResolver(static fn () => $actor);
-
-        $html = app(WorkflowController::class)->edit(
-            $request,
-            $workflow->fresh(),
-            app(WorkflowReadinessService::class),
-            app(WorkflowGraphDesignerService::class)
-        )->render();
+        $html = $this->renderEdit($workflow, $actor);
 
         self::assertStringContainsString('workflow-graph-return-edge', $html);
         self::assertStringContainsString('data-return-source="'.$stepNode->id.'"', $html);
         self::assertStringContainsString('data-return-target="'.$start->id.'"', $html);
         self::assertStringContainsString('خط چین نارنجی: مسیر بازگشت هنگام رد', $html);
+
+        /* از اولین مرحله، «بازگشت به مرحله اول» در اجرا یعنی پایان فرآیند؛ پس خطی کشیده نمی‌شود. */
+        $workflow->steps()->where('code', 'NOTIFY')->update(['sort_order' => 20]);
+
+        $html = $this->renderEdit($workflow, $actor);
+
+        self::assertStringNotContainsString('data-return-source="'.$stepNode->id.'"', $html);
+    }
+
+
+    private function renderEdit(Workflow $workflow, User $actor): string
+    {
+        $this->actingAs($actor);
+        view()->share('errors', new ViewErrorBag());
+        $request = Request::create('/workflows/'.$workflow->id.'/edit', 'GET');
+        $request->setUserResolver(static fn () => $actor);
+
+        return app(WorkflowController::class)->edit(
+            $request,
+            $workflow->fresh(),
+            app(WorkflowReadinessService::class),
+            app(WorkflowGraphDesignerService::class)
+        )->render();
     }
 
 

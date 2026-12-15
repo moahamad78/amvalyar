@@ -17,6 +17,7 @@
     $graphNodesById = [];
     $graphIncomingByTarget = [];
     $graphStartNode = null;
+    $graphFirstStepNode = null;
     $graphRequesterNodes = [];
 
     foreach ($graphNodes as $graphNode) {
@@ -26,10 +27,19 @@
             $graphStartNode = $graphNode;
         }
 
+        if ($graphNode->workflowStep === null) {
+            continue;
+        }
+
         if (
-            $graphNode->workflowStep !== null
-            && $graphNode->workflowStep->approver_type === 'requester'
+            $graphFirstStepNode === null
+            || [(int) $graphNode->workflowStep->sort_order, (int) $graphNode->id]
+                < [(int) $graphFirstStepNode->workflowStep->sort_order, (int) $graphFirstStepNode->id]
         ) {
+            $graphFirstStepNode = $graphNode;
+        }
+
+        if ($graphNode->workflowStep->approver_type === 'requester') {
             $graphRequesterNodes[] = $graphNode;
         }
     }
@@ -94,6 +104,18 @@
         }
 
         if ($returnTarget === null || (int) $returnTarget->id === (int) $graphNode->id) {
+            continue;
+        }
+
+        /*
+         * بازگشت از اولین مرحله به «شروع» یعنی همان مرحله، و موتور آن را
+         * «پایان فرآیند» می‌داند؛ پس خطی هم کشیده نمی‌شود تا بوم با اجرا یکی باشد.
+         */
+        if (
+            $graphFirstStepNode !== null
+            && (int) $graphNode->id === (int) $graphFirstStepNode->id
+            && (int) $returnTarget->id === (int) $graphStartNode?->id
+        ) {
             continue;
         }
 
