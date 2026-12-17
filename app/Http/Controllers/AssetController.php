@@ -628,7 +628,13 @@ final class AssetController extends Controller
                 ]);
         }
 
-        DB::transaction(function () use ($request, $asset, $auditLogService, $photoStorage): void {
+        $photos = AssetPhoto::withoutGlobalScopes()->where('asset_id', $asset->id)->get();
+        $attributeFiles = AssetAttributeValue::withoutGlobalScopes()
+            ->where('asset_id', $asset->id)
+            ->whereNotNull('file_path')
+            ->pluck('file_path');
+
+        DB::transaction(function () use ($request, $asset, $auditLogService): void {
             $before = $this->auditSnapshot($asset);
             $auditLogService->log(
                 'asset.deleted',
@@ -639,26 +645,20 @@ final class AssetController extends Controller
                 $request,
                 $request->user()
             );
-
-            foreach (AssetPhoto::withoutGlobalScopes()->where('asset_id', $asset->id)->get() as $photo) {
-                try {
-                    $photoStorage->deleteBinary($photo);
-                } catch (\Throwable $exception) {
-                    report($exception);
-                }
-            }
-
-            $attributeFiles = AssetAttributeValue::withoutGlobalScopes()
-                ->where('asset_id', $asset->id)
-                ->whereNotNull('file_path')
-                ->pluck('file_path');
-
-            foreach ($attributeFiles as $path) {
-                Storage::disk('public')->delete((string) $path);
-            }
-
             $asset->delete();
         });
+
+        foreach ($photos as $photo) {
+            try {
+                $photoStorage->deleteBinary($photo);
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        }
+
+        foreach ($attributeFiles as $path) {
+            Storage::disk('public')->delete((string) $path);
+        }
 
         return redirect()
             ->route(

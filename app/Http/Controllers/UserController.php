@@ -354,16 +354,7 @@ final class UserController extends Controller
                 ]);
         }
 
-        $hasHistory = DB::table('asset_transactions')->where('created_by', $user->id)->exists()
-            || DB::table('asset_movement_requests')->where('requested_by_user_id', $user->id)->exists()
-            || DB::table('inventory_requests')->where('requester_user_id', $user->id)->exists()
-            || DB::table('asset_repair_requests')->where('requested_by_user_id', $user->id)->exists()
-            || DB::table('workflow_instance_steps')->where('acted_by_user_id', $user->id)->exists()
-            || DB::table('delivery_disputes')->where('reported_by_user_id', $user->id)->exists()
-            || DB::table('stocktakes')->where('created_by', $user->id)->exists()
-            || DB::table('audit_logs')->where('user_id', $user->id)->exists();
-
-        if ($hasHistory) {
+        if ($this->hasOperationalHistory($user)) {
             return back()
                 ->withErrors([
                     'user' => 'این کاربر سابقه عملیاتی یا حسابرسی دارد و حذف آن اطلاعات سابقه را از بین می‌برد؛ به‌جای حذف، حساب را غیرفعال کنید.',
@@ -411,6 +402,18 @@ final class UserController extends Controller
                 'is_super_admin',
                 false
             );
+    }
+
+    private function hasOperationalHistory(User $user): bool
+    {
+        return DB::table('asset_transactions')->where('created_by', $user->id)->exists()
+            || DB::table('asset_movement_requests')->where('requested_by_user_id', $user->id)->exists()
+            || DB::table('inventory_requests')->where('requester_user_id', $user->id)->exists()
+            || DB::table('asset_repair_requests')->where('requested_by_user_id', $user->id)->exists()
+            || DB::table('workflow_instance_steps')->where('acted_by_user_id', $user->id)->exists()
+            || DB::table('delivery_disputes')->where('reported_by_user_id', $user->id)->exists()
+            || DB::table('stocktakes')->where('created_by', $user->id)->exists()
+            || DB::table('audit_logs')->where('user_id', $user->id)->exists();
     }
 
     private function ensureUserIsVisible(

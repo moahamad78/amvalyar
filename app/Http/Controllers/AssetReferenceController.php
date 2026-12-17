@@ -226,32 +226,18 @@ final class AssetReferenceController extends Controller
             403
         );
 
-        $assetsCount =
+        $inUse =
             Asset::withoutGlobalScopes()
-                ->where(
-                    'asset_category_id',
-                    $category->id
-                )
-                ->count();
-
-        $typesCount =
-            AssetType::withoutGlobalScopes()
-                ->where(
-                    'asset_category_id',
-                    $category->id
-                )
-                ->count();
-
-        $requestItemsCount =
-            DB::table('inventory_request_items')
                 ->where('asset_category_id', $category->id)
-                ->count();
+                ->exists()
+            || AssetType::withoutGlobalScopes()
+                ->where('asset_category_id', $category->id)
+                ->exists()
+            || DB::table('inventory_request_items')
+                ->where('asset_category_id', $category->id)
+                ->exists();
 
-        if (
-            $assetsCount > 0
-            || $typesCount > 0
-            || $requestItemsCount > 0
-        ) {
+        if ($inUse) {
             return back()
                 ->with(
                     'error',
@@ -501,29 +487,18 @@ final class AssetReferenceController extends Controller
             (int) $type->company_id
         );
 
-        $assetsCount =
+        $inUse =
             Asset::withoutGlobalScopes()
-                ->where(
-                    'asset_type_id',
-                    $type->id
-                )
-                ->count();
-
-        $definitionsCount =
-            DB::table('asset_attribute_definitions')
                 ->where('asset_type_id', $type->id)
-                ->count();
-
-        $requestItemsCount =
-            DB::table('inventory_request_items')
+                ->exists()
+            || DB::table('asset_attribute_definitions')
                 ->where('asset_type_id', $type->id)
-                ->count();
+                ->exists()
+            || DB::table('inventory_request_items')
+                ->where('asset_type_id', $type->id)
+                ->exists();
 
-        if (
-            $assetsCount > 0
-            || $definitionsCount > 0
-            || $requestItemsCount > 0
-        ) {
+        if ($inUse) {
             return back()
                 ->with(
                     'error',
