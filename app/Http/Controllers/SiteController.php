@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Http\Requests\SiteRequest;
+use App\Models\Asset;
 use App\Models\Company;
+use App\Models\InventoryRequest;
 use App\Models\Site;
+use App\Models\Stocktake;
 use App\Models\User;
 use App\Services\AuditLogService;
 use Illuminate\Http\RedirectResponse;
@@ -326,6 +329,29 @@ final class SiteController extends Controller
                 ->withErrors([
                     'site' =>
                         'این سایت دارای محل یا پرسنل است و قابل حذف نیست. در صورت نیاز آن را غیرفعال کنید.',
+                ]);
+        }
+
+
+        if (
+            Asset::withoutGlobalScopes()
+                ->where('current_site_id', $site->id)
+                ->exists()
+            || InventoryRequest::withoutGlobalScopes()
+                ->where(function ($query) use ($site): void {
+                    $query->where('site_id', $site->id)
+                        ->orWhere('target_site_id', $site->id);
+                })
+                ->exists()
+            || Stocktake::withoutGlobalScopes()
+                ->where('site_id', $site->id)
+                ->exists()
+        ) {
+
+            return back()
+                ->withErrors([
+                    'site' =>
+                        'این سایت به اموال، درخواست‌ها یا انبارگردانی‌ها متصل است و قابل حذف نیست. در صورت نیاز آن را غیرفعال کنید.',
                 ]);
         }
 

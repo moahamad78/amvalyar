@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Http\Requests\EmployeeRequest;
+use App\Models\Asset;
 use App\Models\Company;
 use App\Models\Department;
 use App\Models\Employee;
@@ -213,6 +214,10 @@ final class EmployeeController extends Controller
         $users =
             User::query()
                 ->where('is_super_admin', false)
+                ->when(
+                    ! $request->user()->isSuperAdmin(),
+                    fn ($query) => $query->where('company_id', $request->user()->company_id)
+                )
                 ->orderBy('name')
                 ->get([
                     'id',
@@ -389,22 +394,6 @@ final class EmployeeController extends Controller
                     'code',
                 ]);
 
-
-        $locations =
-            Location::query()
-                ->where('is_active', true)
-                ->orderBy('site_id')
-                ->orderBy('sort_order')
-                ->orderBy('name')
-                ->get([
-                    'id',
-                    'company_id',
-                    'site_id',
-                    'parent_id',
-                    'name',
-                    'code',
-                    'type',
-                ]);
 
         $locations =
             Location::query()
@@ -644,6 +633,20 @@ final class EmployeeController extends Controller
                 ->withErrors([
                     'employee' =>
                         'این پرسنل مدیر مستقیم افراد دیگری است و قابل حذف نیست. ابتدا مدیر آن افراد را تغییر دهید یا این پرسنل را غیرفعال کنید.',
+                ]);
+        }
+
+
+        if (
+            Asset::withoutGlobalScopes()
+                ->where('custody_employee_id', $employee->id)
+                ->exists()
+        ) {
+
+            return back()
+                ->withErrors([
+                    'employee' =>
+                        'این پرسنل اموالی را در تحویل دارد و قابل حذف نیست. ابتدا اموال را از این پرسنل تحویل بگیرید یا پرسنل را غیرفعال کنید.',
                 ]);
         }
 

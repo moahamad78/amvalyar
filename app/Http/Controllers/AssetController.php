@@ -6,7 +6,9 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\AssetRequest;
 use App\Models\Asset;
+use App\Models\AssetAttributeValue;
 use App\Models\AssetCategory;
+use App\Models\AssetPhoto;
 use App\Models\AssetRepairRequest;
 use App\Models\AssetType;
 use App\Models\Department;
@@ -15,12 +17,14 @@ use App\Models\Site;
 use App\Models\User;
 use App\Services\AssetAttributeValueService;
 use App\Services\AssetPhotoService;
+use App\Services\AssetPhotoStorageService;
 use App\Services\AuditLogService;
 use App\Services\RoleAccessService;
 use App\Services\WarehouseSiteAccessService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -593,7 +597,8 @@ final class AssetController extends Controller
     public function destroy(
         Request $request,
         Asset $asset,
-        AuditLogService $auditLogService
+        AuditLogService $auditLogService,
+        AssetPhotoStorageService $photoStorage
     ): RedirectResponse {
 
         $this->ensureAssetIsVisible(
@@ -609,7 +614,21 @@ final class AssetController extends Controller
                 ]);
         }
 
-        DB::transaction(function () use ($request, $asset, $auditLogService): void {
+        $hasLinkedRecords = DB::table('asset_repair_requests')->where('asset_id', $asset->id)->exists()
+            || DB::table('asset_movement_requests')->where('asset_id', $asset->id)->exists()
+            || DB::table('inventory_request_allocations')->where('asset_id', $asset->id)->exists()
+            || DB::table('delivery_dispute_items')->where('asset_id', $asset->id)->exists()
+            || DB::table('stocktake_items')->where('asset_id', $asset->id)->exists();
+
+        if ($hasLinkedRecords) {
+
+            return back()
+                ->withErrors([
+                    'asset' => 'این دارایی در درخواست‌ها، تعمیرات، مغایرت‌ها یا انبارگردانی‌ها استفاده شده و قابل حذف نیست؛ در صورت نیاز آن را غیرفعال کنید.',
+                ]);
+        }
+
+        DB::transaction(function () use ($request, $asset, $auditLogService, $photoStorage): void {
             $before = $this->auditSnapshot($asset);
             $auditLogService->log(
                 'asset.deleted',
@@ -620,6 +639,24 @@ final class AssetController extends Controller
                 $request,
                 $request->user()
             );
+
+            foreach (AssetPhoto::withoutGlobalScopes()->where('asset_id', $asset->id)->get() as $photo) {
+                try {
+                    $photoStorage->deleteBinary($photo);
+                } catch (\Throwable $exception) {
+                    report($exception);
+                }
+            }
+
+            $attributeFiles = AssetAttributeValue::withoutGlobalScopes()
+                ->where('asset_id', $asset->id)
+                ->whereNotNull('file_path')
+                ->pluck('file_path');
+
+            foreach ($attributeFiles as $path) {
+                Storage::disk('public')->delete((string) $path);
+            }
+
             $asset->delete();
         });
 

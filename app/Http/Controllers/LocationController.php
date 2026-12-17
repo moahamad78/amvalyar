@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Http\Requests\LocationRequest;
+use App\Models\Asset;
 use App\Models\Company;
+use App\Models\Employee;
 use App\Models\Location;
 use App\Models\Site;
 use App\Models\User;
@@ -498,6 +500,23 @@ final class LocationController extends Controller
                 ->withErrors([
                     'location' =>
                         'این محل دارای زیرمجموعه است و قابل حذف نیست. ابتدا زیرمجموعه‌ها را منتقل یا غیرفعال کنید.',
+                ]);
+        }
+
+
+        if (
+            Asset::withoutGlobalScopes()
+                ->where('current_location_id', $location->id)
+                ->exists()
+            || Employee::withoutGlobalScopes()
+                ->where('location_id', $location->id)
+                ->exists()
+        ) {
+
+            return back()
+                ->withErrors([
+                    'location' =>
+                        'این محل به اموال یا پرسنل اختصاص دارد و قابل حذف نیست. ابتدا آن‌ها را منتقل کنید یا محل را غیرفعال کنید.',
                 ]);
         }
 

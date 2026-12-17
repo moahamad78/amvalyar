@@ -110,12 +110,9 @@
     </div>
 
 
-    <form method="POST"
-          action="{{ route('asset-settings.code-policy.update') }}"
+    <form method="GET"
+          action="{{ route('asset-settings.code.index') }}"
           style="padding:22px;border:1px solid #ddd;border-radius:10px;">
-
-        @csrf
-        @method('PUT')
 
         @if(auth()->user()->isSuperAdmin())
             <input type="hidden"

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Http\Requests\DepartmentRequest;
+use App\Models\Asset;
 use App\Models\Company;
 use App\Models\Department;
 use App\Models\User;
@@ -396,6 +397,20 @@ final class DepartmentController extends Controller
                 ->withErrors([
                     'department' =>
                         'این واحد دارای پرسنل است و قابل حذف نیست. در صورت نیاز آن را غیرفعال کنید.',
+                ]);
+        }
+
+
+        if (
+            Asset::withoutGlobalScopes()
+                ->where('custody_department_id', $department->id)
+                ->exists()
+        ) {
+
+            return back()
+                ->withErrors([
+                    'department' =>
+                        'این واحد اموالی را در تحویل دارد و قابل حذف نیست. ابتدا اموال را از این واحد منتقل کنید یا واحد را غیرفعال کنید.',
                 ]);
         }
 

@@ -13,6 +13,7 @@ use App\Models\Company;
 use App\Services\AuditLogService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 final class AssetReferenceController extends Controller
@@ -226,7 +227,7 @@ final class AssetReferenceController extends Controller
         );
 
         $assetsCount =
-            Asset::query()
+            Asset::withoutGlobalScopes()
                 ->where(
                     'asset_category_id',
                     $category->id
@@ -234,16 +235,22 @@ final class AssetReferenceController extends Controller
                 ->count();
 
         $typesCount =
-            AssetType::query()
+            AssetType::withoutGlobalScopes()
                 ->where(
                     'asset_category_id',
                     $category->id
                 )
                 ->count();
 
+        $requestItemsCount =
+            DB::table('inventory_request_items')
+                ->where('asset_category_id', $category->id)
+                ->count();
+
         if (
             $assetsCount > 0
             || $typesCount > 0
+            || $requestItemsCount > 0
         ) {
             return back()
                 ->with(
@@ -495,14 +502,28 @@ final class AssetReferenceController extends Controller
         );
 
         $assetsCount =
-            Asset::query()
+            Asset::withoutGlobalScopes()
                 ->where(
                     'asset_type_id',
                     $type->id
                 )
                 ->count();
 
-        if ($assetsCount > 0) {
+        $definitionsCount =
+            DB::table('asset_attribute_definitions')
+                ->where('asset_type_id', $type->id)
+                ->count();
+
+        $requestItemsCount =
+            DB::table('inventory_request_items')
+                ->where('asset_type_id', $type->id)
+                ->count();
+
+        if (
+            $assetsCount > 0
+            || $definitionsCount > 0
+            || $requestItemsCount > 0
+        ) {
             return back()
                 ->with(
                     'error',

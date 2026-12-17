@@ -39,7 +39,15 @@ final class WorkspaceController extends Controller
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d', ...($request->filled('from') ? ['after_or_equal:from'] : [])],
         ]);
-        $users = User::query()->orderBy('name')->get();
+        $users = User::query()
+            ->when(
+                ! $request->user()->isSuperAdmin(),
+                fn ($query) => $query
+                    ->where('company_id', $request->user()->company_id ?? -1)
+                    ->where('is_super_admin', false)
+            )
+            ->orderBy('name')
+            ->get();
         $kind = $data['kind'] ?? 'logins';
         if ($kind === 'logins') {
             $query = DB::table('login_sessions')->join('users', 'users.id', '=', 'login_sessions.user_id')

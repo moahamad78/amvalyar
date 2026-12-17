@@ -202,11 +202,13 @@ final class AssetRepairRequestController extends Controller
                 'workOrder.assignedEmployee',
             ]);
 
-        $employees = Employee::withoutGlobalScopes()
-            ->where('company_id', $repair->company_id)
-            ->where('is_active', true)
-            ->orderBy('display_name')
-            ->get(['id', 'display_name', 'personnel_code']);
+        $employees = $request->user()->hasPermission('asset_repairs.manage')
+            ? Employee::withoutGlobalScopes()
+                ->where('company_id', $repair->company_id)
+                ->where('is_active', true)
+                ->orderBy('display_name')
+                ->get(['id', 'display_name', 'personnel_code'])
+            : collect();
 
         return view('asset_repairs.show', compact('repair', 'employees'));
     }

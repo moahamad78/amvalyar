@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -350,6 +351,22 @@ final class UserController extends Controller
             return back()
                 ->withErrors([
                     'user' => 'نمی‌توانید حساب کاربری خودتان را حذف کنید.',
+                ]);
+        }
+
+        $hasHistory = DB::table('asset_transactions')->where('created_by', $user->id)->exists()
+            || DB::table('asset_movement_requests')->where('requested_by_user_id', $user->id)->exists()
+            || DB::table('inventory_requests')->where('requester_user_id', $user->id)->exists()
+            || DB::table('asset_repair_requests')->where('requested_by_user_id', $user->id)->exists()
+            || DB::table('workflow_instance_steps')->where('acted_by_user_id', $user->id)->exists()
+            || DB::table('delivery_disputes')->where('reported_by_user_id', $user->id)->exists()
+            || DB::table('stocktakes')->where('created_by', $user->id)->exists()
+            || DB::table('audit_logs')->where('user_id', $user->id)->exists();
+
+        if ($hasHistory) {
+            return back()
+                ->withErrors([
+                    'user' => 'این کاربر سابقه عملیاتی یا حسابرسی دارد و حذف آن اطلاعات سابقه را از بین می‌برد؛ به‌جای حذف، حساب را غیرفعال کنید.',
                 ]);
         }
 
