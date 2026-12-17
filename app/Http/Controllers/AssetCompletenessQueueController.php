@@ -124,23 +124,13 @@ final class AssetCompletenessQueueController extends Controller
 
 
         if (
-            $status === 'complete'
+            $status !== 'all'
         ) {
 
             $completenessService->applyCompletenessFilter(
                 $filteredQuery,
                 $context,
-                true
-            );
-
-        } elseif (
-            $status === 'incomplete'
-        ) {
-
-            $completenessService->applyCompletenessFilter(
-                $filteredQuery,
-                $context,
-                false
+                $status === 'complete'
             );
         }
 

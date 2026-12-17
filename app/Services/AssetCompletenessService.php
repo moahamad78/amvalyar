@@ -400,40 +400,33 @@ final class AssetCompletenessService
         string $context
     ): string {
 
+        $ranks =
+            $this->stageRanks();
+
+
+        $contextRank =
+            $ranks[$context];
+
+
         $stages =
-            match ($context) {
-
-                self::CONTEXT_WAREHOUSE_ENTRY =>
-                    [
-                        self::CONTEXT_WAREHOUSE_ENTRY,
-                    ],
-
-                self::CONTEXT_ASSET_MANAGER_REVIEW =>
-                    [
-                        self::CONTEXT_WAREHOUSE_ENTRY,
-                        self::CONTEXT_ASSET_MANAGER_REVIEW,
-                    ],
-
-                default =>
-                    [
-                        self::CONTEXT_WAREHOUSE_ENTRY,
-                        self::CONTEXT_ASSET_MANAGER_REVIEW,
-                        self::CONTEXT_BEFORE_DELIVERY,
-                    ],
-            };
+            array_keys(
+                array_filter(
+                    $ranks,
+                    fn (
+                        int $rank
+                    ): bool =>
+                        $rank <= $contextRank
+                )
+            );
 
 
         $stageList =
-            implode(
-                ', ',
-                array_map(
-                    fn (
-                        string $stage
-                    ): string =>
-                        "'" . $stage . "'",
-                    $stages
-                )
-            );
+            "'"
+            . implode(
+                "', '",
+                $stages
+            )
+            . "'";
 
 
         $core = [
@@ -504,17 +497,8 @@ final class AssetCompletenessService
         }
 
 
-        $ranks = [
-
-            self::CONTEXT_WAREHOUSE_ENTRY =>
-                10,
-
-            self::CONTEXT_ASSET_MANAGER_REVIEW =>
-                20,
-
-            self::CONTEXT_BEFORE_DELIVERY =>
-                30,
-        ];
+        $ranks =
+            $this->stageRanks();
 
 
         $requiredRank =
@@ -533,6 +517,22 @@ final class AssetCompletenessService
             $requiredRank
             <=
             $contextRank;
+    }
+
+
+    private function stageRanks(): array
+    {
+        return [
+
+            self::CONTEXT_WAREHOUSE_ENTRY =>
+                10,
+
+            self::CONTEXT_ASSET_MANAGER_REVIEW =>
+                20,
+
+            self::CONTEXT_BEFORE_DELIVERY =>
+                30,
+        ];
     }
 
 
@@ -608,14 +608,9 @@ final class AssetCompletenessService
     ): void {
 
         if (
-            !in_array(
+            !array_key_exists(
                 $context,
-                [
-                    self::CONTEXT_WAREHOUSE_ENTRY,
-                    self::CONTEXT_ASSET_MANAGER_REVIEW,
-                    self::CONTEXT_BEFORE_DELIVERY,
-                ],
-                true
+                $this->stageRanks()
             )
         ) {
 

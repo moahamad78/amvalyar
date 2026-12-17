@@ -174,7 +174,7 @@ final class AssetCompletenessQueueTest extends TestCase
 
         $completeOptional = $this->asset($company, $category, $optionalOnlyType, $key, 'CompleteOptional');
 
-        $foreign = $this->asset($otherCompany, $otherCategory, null, $key, 'ForeignHidden');
+        $this->asset($otherCompany, $otherCategory, null, $key, 'ForeignHidden');
 
         $this->actingAs($user)
             ->withoutMiddleware(EnsureActiveLoginSession::class);
@@ -214,8 +214,6 @@ final class AssetCompletenessQueueTest extends TestCase
         $searchResponse = $this->get(route('asset-completeness.index', ['status' => 'all', 'q' => 'CompleteText']))->assertOk();
         $this->assertSame(1, $searchResponse->viewData('rows')->total());
         $searchResponse->assertSee('CompleteText');
-
-        $this->assertDatabaseHas('assets', ['id' => $foreign->id]);
     }
 
     public function test_queue_paginates_in_database(): void
