@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Models\AssetRepairRequest;
 use App\Models\Employee;
+use App\Models\InventoryRequest;
 use App\Models\User;
 use App\Models\WorkflowInstanceBranch;
 use App\Models\WorkflowInstanceStep;
@@ -284,6 +285,28 @@ final class TaskCenterService
                         $query->orWhere(
                             'resolved_employee_id',
                             $employee->id
+                        );
+                    }
+
+                    /*
+                     * Role queue: SpecialistApprovalController lets every
+                     * active user with the configured role act on the branch.
+                     * Keep the task center in line with that rule.
+                     */
+                    if ($user->role_id !== null) {
+
+                        $query->orWhere(
+                            function ($query) use ($user): void {
+
+                                $query->where(
+                                    'approver_type',
+                                    'role'
+                                )
+                                ->where(
+                                    'approver_reference_id',
+                                    $user->role_id
+                                );
+                            }
                         );
                     }
                 }
@@ -622,15 +645,29 @@ final class TaskCenterService
     private function routeForStep(
         WorkflowInstanceStep $step
     ): array {
+        /*
+         * کارتابل جمعدار فقط درخواست‌های کالا را نشان می‌دهد. مرحلهٔ هم‌کد در
+         * انتقال، عودت، اسقاط و تعمیر موضوع درخواست کالا ندارد و آن کارتابل
+         * برایش ۴۰۴ می‌داد؛ این مراحل از کارتابل عمومی تأیید باز می‌شوند.
+         */
+        if ($step->code === 'ASSET-MANAGER') {
+            $instance = $step->instance;
+
+            return $instance !== null
+                && $instance->subject_type === InventoryRequest::class
+                ? [
+                    'name' => 'asset-manager-requests.show',
+                    'workspace' => 'asset_manager',
+                ]
+                : [
+                    'name' => 'approvals.show',
+                    'workspace' => 'approval',
+                ];
+        }
+
         return match (
             $step->code
         ) {
-
-            'ASSET-MANAGER' => [
-                'name' => 'asset-manager-requests.show',
-
-                'workspace' => 'asset_manager',
-            ],
 
             'FINAL-WAREHOUSE-DELIVERY' => [
                 'name' => 'final-warehouse-deliveries.show',

@@ -138,7 +138,11 @@
                                 @if($step->claimed_by_user_id !== null)
 
                                     <span class="badge bg-info text-dark">
-                                        در دست بررسی توسط {{ $step->claimedByUser?->name ?? '—' }}
+                                        @if((int) $step->claimed_by_user_id === (int) auth()->id())
+                                            در دست بررسی شما
+                                        @else
+                                            در دست بررسی توسط {{ $step->claimedByUser?->name ?? '—' }}
+                                        @endif
                                     </span>
 
                                 @else

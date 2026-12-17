@@ -544,6 +544,41 @@ final class WorkflowController extends Controller
         );
 
 
+        if ($workflow->is_default) {
+
+            return redirect()
+                ->route('workflows.index')
+                ->with(
+                    'error',
+                    'گردش‌کار پیش‌فرض قابل حذف نیست؛ ابتدا گردش‌کار پیش‌فرض دیگری تعیین کنید.'
+                );
+        }
+
+
+        $hasPendingInstances =
+            WorkflowInstance::withoutGlobalScopes()
+                ->where(
+                    'workflow_id',
+                    $workflow->id
+                )
+                ->where(
+                    'status',
+                    'pending'
+                )
+                ->exists();
+
+
+        if ($hasPendingInstances) {
+
+            return redirect()
+                ->route('workflows.index')
+                ->with(
+                    'error',
+                    'این گردش‌کار درخواست در حال اجرا دارد و قابل حذف نیست؛ ابتدا آن‌ها را تعیین تکلیف کنید.'
+                );
+        }
+
+
         $oldValues =
             $workflow->only([
                 'company_id',

@@ -45,6 +45,12 @@ $actionLabels = [
     'reactivate' => 'بازگشت مرحله',
     'complete' => 'تکمیل',
     'cancel' => 'لغو',
+    'role_signature' => 'امضای عضو نقش',
+    'condition_passed' => 'عبور از کنترل خودکار',
+    'condition_skipped' => 'رد شدن کنترل اختیاری',
+    'condition_failed' => 'ناموفق در کنترل خودکار',
+    'notification_recorded' => 'ثبت اعلان داخلی',
+    'system_action_completed' => 'اجرای اقدام سیستمی',
 ];
 
 @endphp
@@ -1381,7 +1387,7 @@ $actionLabels = [
                                     @elseif($runtimeStep->status === 'skipped')
 
                                         <span class="badge bg-secondary" title="این شاخه انتخاب نشد و مرحله اجرا نشد">
-                                            رد شد
+                                            اجرا نشد
                                         </span>
 
                                     @elseif($runtimeStep->status === 'rejected')

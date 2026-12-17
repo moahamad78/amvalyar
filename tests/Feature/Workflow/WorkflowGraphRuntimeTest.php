@@ -287,7 +287,7 @@ final class WorkflowGraphRuntimeTest extends TestCase
 
 
     /**
-     * مرحلهٔ شاخهٔ انتخاب‌نشده همان گام «رد شد» می‌گیرد، نه بعد از پایان گردش،
+     * مرحلهٔ شاخهٔ انتخاب‌نشده همان گام «اجرا نشد» می‌گیرد، نه بعد از پایان گردش،
      * تا در روند گردشِ مرحلهٔ جاری هم دیده شود.
      */
     public function test_steps_on_the_unchosen_branch_are_skipped_while_the_chosen_one_waits(): void
@@ -327,13 +327,13 @@ final class WorkflowGraphRuntimeTest extends TestCase
             ->withoutMiddleware(EnsureActiveLoginSession::class)
             ->get(route('approvals.show', $stepC))
             ->assertOk()
-            ->assertSee('رد شد');
+            ->assertSee('اجرا نشد');
     }
 
 
     /**
      * بازگشت به مرحلهٔ قبل باید شاخهٔ کنارگذاشته را دوباره باز کند؛ وگرنه
-     * مرحلهٔ «رد شد» با تصمیم تازه هم هرگز فعال نمی‌شود.
+     * مرحلهٔ «اجرا نشد» با تصمیم تازه هم هرگز فعال نمی‌شود.
      */
     public function test_returning_to_the_previous_step_reopens_the_skipped_branch(): void
     {
@@ -449,7 +449,7 @@ final class WorkflowGraphRuntimeTest extends TestCase
 
 
     /**
-     * سناریوی کامل از کارتابل: شاخهٔ انتخاب‌نشده «رد شد»، «رد درخواست» مرحله را
+     * سناریوی کامل از کارتابل: شاخهٔ انتخاب‌نشده «اجرا نشد»، «رد درخواست» مرحله را
      * به مرحلهٔ قبل برمی‌گرداند، شاخه دوباره «در انتظار» می‌شود، با انتخاب دوباره
      * فعل می‌شود و گردش تکمیل می‌شود.
      */
