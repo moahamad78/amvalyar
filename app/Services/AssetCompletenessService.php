@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Asset;
 use App\Models\AssetAttributeDefinition;
 use App\Models\AssetAttributeValue;
+use Illuminate\Database\Eloquent\Builder;
 
 final class AssetCompletenessService
 {
@@ -338,6 +339,39 @@ final class AssetCompletenessService
     }
 
 
+    /*
+    |--------------------------------------------------------------------------
+    | Queue Filter (SQL)
+    |--------------------------------------------------------------------------
+    |
+    | همین قانون check() را در SQL اعمال می‌کند تا صف نواقص برای
+    | شرکت‌های بزرگ بدون خواندن همه اموال در PHP فیلتر و صفحه‌بندی شود.
+    |
+    */
+
+    public function applyCompletenessFilter(
+        Builder $query,
+        string $context,
+        bool $complete
+    ): Builder {
+
+        $this->ensureValidContext(
+            $context
+        );
+
+
+        $sql =
+            $this->completenessSql(
+                $context
+            );
+
+
+        return $complete
+            ? $query->whereRaw($sql)
+            : $query->whereRaw('NOT ' . $sql);
+    }
+
+
     public function isComplete(
         Asset $asset,
         string $context = self::CONTEXT_WAREHOUSE_ENTRY
@@ -359,6 +393,99 @@ final class AssetCompletenessService
             $asset,
             $context
         )['missing'];
+    }
+
+
+    private function completenessSql(
+        string $context
+    ): string {
+
+        $stages =
+            match ($context) {
+
+                self::CONTEXT_WAREHOUSE_ENTRY =>
+                    [
+                        self::CONTEXT_WAREHOUSE_ENTRY,
+                    ],
+
+                self::CONTEXT_ASSET_MANAGER_REVIEW =>
+                    [
+                        self::CONTEXT_WAREHOUSE_ENTRY,
+                        self::CONTEXT_ASSET_MANAGER_REVIEW,
+                    ],
+
+                default =>
+                    [
+                        self::CONTEXT_WAREHOUSE_ENTRY,
+                        self::CONTEXT_ASSET_MANAGER_REVIEW,
+                        self::CONTEXT_BEFORE_DELIVERY,
+                    ],
+            };
+
+
+        $stageList =
+            implode(
+                ', ',
+                array_map(
+                    fn (
+                        string $stage
+                    ): string =>
+                        "'" . $stage . "'",
+                    $stages
+                )
+            );
+
+
+        $core = [
+
+            'assets.asset_category_id IS NOT NULL',
+
+            'assets.asset_type_id IS NOT NULL',
+
+            "(assets.title IS NOT NULL AND TRIM(assets.title) <> '')",
+        ];
+
+
+        if (
+            $context
+            ===
+            self::CONTEXT_BEFORE_DELIVERY
+        ) {
+
+            $core[] =
+                "(assets.asset_code IS NOT NULL AND TRIM(assets.asset_code) <> '')";
+        }
+
+
+        $core[] =
+            "NOT EXISTS (
+                SELECT 1
+                FROM asset_attribute_definitions AS d
+                WHERE d.asset_type_id = assets.asset_type_id
+                  AND d.is_active = 1
+                  AND d.required_stage IN ({$stageList})
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM asset_attribute_values AS v
+                      WHERE v.asset_id = assets.id
+                        AND v.asset_attribute_definition_id = d.id
+                        AND (
+                            (d.data_type = 'number' AND v.value_number IS NOT NULL)
+                            OR (d.data_type = 'date' AND v.value_date IS NOT NULL)
+                            OR (d.data_type = 'boolean' AND v.value_boolean IS NOT NULL)
+                            OR (d.data_type = 'select' AND v.option_id IS NOT NULL)
+                            OR (d.data_type = 'photo' AND v.file_path IS NOT NULL AND TRIM(v.file_path) <> '')
+                            OR (
+                                d.data_type NOT IN ('number', 'date', 'boolean', 'select', 'photo')
+                                AND v.value_text IS NOT NULL
+                                AND TRIM(v.value_text) <> ''
+                            )
+                        )
+                  )
+            )";
+
+
+        return '(' . implode(' AND ', $core) . ')';
     }
 
 

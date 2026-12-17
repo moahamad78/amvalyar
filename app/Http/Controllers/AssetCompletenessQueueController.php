@@ -7,7 +7,6 @@ namespace App\Http\Controllers;
 use App\Models\Asset;
 use App\Services\AssetCompletenessService;
 use Illuminate\Http\Request;
-use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\View\View;
 
 final class AssetCompletenessQueueController extends Controller
@@ -54,21 +53,15 @@ final class AssetCompletenessQueueController extends Controller
             );
 
 
-        $query =
-            Asset::withoutGlobalScopes()
-                ->with([
-                    'category',
-                    'assetType.attributeDefinitions.options',
-                    'attributeValues.definition',
-                    'attributeValues.option',
-                ]);
+        $baseQuery =
+            Asset::withoutGlobalScopes();
 
 
         if (
             !$user->isSuperAdmin()
         ) {
 
-            $query->where(
+            $baseQuery->where(
                 'company_id',
                 $user->company_id
             );
@@ -79,7 +72,7 @@ final class AssetCompletenessQueueController extends Controller
             $search !== ''
         ) {
 
-            $query->where(
+            $baseQuery->where(
                 function ($query) use ($search): void {
 
                     $term = '%' . $search . '%';
@@ -94,21 +87,84 @@ final class AssetCompletenessQueueController extends Controller
         }
 
 
-        $allRows =
-            $query
+        $context =
+            AssetCompletenessService::CONTEXT_ASSET_MANAGER_REVIEW;
+
+
+        $allCount =
+            (clone $baseQuery)
+                ->count();
+
+
+        $completeCount =
+            $completenessService
+                ->applyCompletenessFilter(
+                    clone $baseQuery,
+                    $context,
+                    true
+                )
+                ->count();
+
+
+        $summary = [
+
+            'all' =>
+                $allCount,
+
+            'incomplete' =>
+                $allCount - $completeCount,
+
+            'complete' =>
+                $completeCount,
+        ];
+
+
+        $filteredQuery =
+            clone $baseQuery;
+
+
+        if (
+            $status === 'complete'
+        ) {
+
+            $completenessService->applyCompletenessFilter(
+                $filteredQuery,
+                $context,
+                true
+            );
+
+        } elseif (
+            $status === 'incomplete'
+        ) {
+
+            $completenessService->applyCompletenessFilter(
+                $filteredQuery,
+                $context,
+                false
+            );
+        }
+
+
+        $rows =
+            $filteredQuery
+                ->with([
+                    'assetType',
+                ])
                 ->orderByDesc('id')
-                ->get()
-                ->map(
+                ->paginate(20)
+                ->withQueryString()
+                ->through(
                     function (
                         Asset $asset
                     ) use (
-                        $completenessService
+                        $completenessService,
+                        $context
                     ): array {
 
                         $result =
                             $completenessService->check(
                                 $asset,
-                                AssetCompletenessService::CONTEXT_ASSET_MANAGER_REVIEW
+                                $context
                             );
 
 
@@ -134,98 +190,6 @@ final class AssetCompletenessQueueController extends Controller
                         ];
                     }
                 );
-
-
-        $summary = [
-
-            'all' =>
-                $allRows->count(),
-
-            'incomplete' =>
-                $allRows
-                    ->where(
-                        'complete',
-                        false
-                    )
-                    ->count(),
-
-            'complete' =>
-                $allRows
-                    ->where(
-                        'complete',
-                        true
-                    )
-                    ->count(),
-        ];
-
-
-        $filteredRows =
-            match ($status) {
-
-                'complete' =>
-                    $allRows
-                        ->where(
-                            'complete',
-                            true
-                        )
-                        ->values(),
-
-                'incomplete' =>
-                    $allRows
-                        ->where(
-                            'complete',
-                            false
-                        )
-                        ->values(),
-
-                default =>
-                    $allRows
-                        ->values(),
-            };
-
-
-        $perPage =
-            20;
-
-
-        $page =
-            max(
-                1,
-                (int) $request->query(
-                    'page',
-                    1
-                )
-            );
-
-
-        $items =
-            $filteredRows
-                ->forPage(
-                    $page,
-                    $perPage
-                )
-                ->values();
-
-
-        $rows =
-            new LengthAwarePaginator(
-
-                $items,
-
-                $filteredRows->count(),
-
-                $perPage,
-
-                $page,
-
-                [
-                    'path' =>
-                        $request->url(),
-
-                    'query' =>
-                        $request->query(),
-                ]
-            );
 
 
         return view(
