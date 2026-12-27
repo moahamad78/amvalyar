@@ -117,11 +117,6 @@
                     }
                 );
             });
-
-
-        console.log(
-            'JalaliDatePicker: initialized successfully'
-        );
     }
 
 
