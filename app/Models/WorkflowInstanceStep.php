@@ -41,6 +41,8 @@ final class WorkflowInstanceStep extends Model
 
         'activated_at',
         'due_at',
+        'reminded_at',
+        'escalated_at',
         'acted_at',
 
         'acted_by_employee_id',
@@ -71,6 +73,12 @@ final class WorkflowInstanceStep extends Model
             'datetime',
 
         'due_at' =>
+            'datetime',
+
+        'reminded_at' =>
+            'datetime',
+
+        'escalated_at' =>
             'datetime',
 
         'acted_at' =>

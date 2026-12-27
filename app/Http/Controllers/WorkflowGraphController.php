@@ -50,6 +50,47 @@ final class WorkflowGraphController extends Controller
         return response()->json(['ok' => true]);
     }
 
+    public function storeNode(
+        Request $request,
+        Workflow $workflow,
+        WorkflowGraphDesignerService $designer,
+        AuditLogService $auditLogService
+    ): JsonResponse {
+        $this->ensureVisible($request->user(), $workflow);
+
+        $data = $request->validate([
+            'node_type' => ['required', Rule::in(['join'])],
+            'join_policy' => ['nullable', Rule::in(['all', 'any'])],
+        ]);
+
+        $joinCount = $workflow->graphNodes()->where('node_type', 'join')->count();
+
+        $node = $designer->createJoinNode(
+            $workflow,
+            320 + (($workflow->graphNodes()->count() % 6) * 70),
+            150 + (($joinCount % 5) * 90),
+            $data['join_policy'] ?? 'all'
+        );
+
+        $auditLogService->log(
+            action: 'workflow.graph.node_created',
+            subject: $workflow,
+            newValues: [
+                'node_id' => $node->id,
+                'node_type' => $node->node_type,
+                'configuration' => $node->configuration,
+            ],
+            description: 'گره اتصال در بوم گردش‌کار «'.$workflow->name.'» اضافه شد.',
+            request: $request
+        );
+
+        return response()->json([
+            'ok' => true,
+            'node_id' => $node->id,
+            'join_policy' => $node->configuration['join_policy'] ?? 'all',
+        ]);
+    }
+
     public function connect(
         Request $request,
         Workflow $workflow,

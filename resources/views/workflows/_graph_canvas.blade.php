@@ -177,11 +177,17 @@
             >
                 <span class="palette-symbol action">↗</span><span><strong>اقدام</strong><small>عملیات مسئول‌دار</small></span>
             </div>
+            <div
+                class="graph-palette-item graph-palette-action {{ $canEdit ? '' : 'muted' }}"
+                @if($canEdit) id="graph-add-join" data-node-url="{{ route('workflows.graph.nodes.store', $workflow) }}" role="button" tabindex="0" title="افزودن گره اتصال مسیرها" @endif
+            >
+                <span class="palette-symbol condition">⑂</span><span><strong>اتصال مسیرها</strong><small>گردآوری چند شاخه (Join)</small></span>
+            </div>
             <div class="graph-palette-item muted"><span class="palette-symbol condition">◇</span><span><strong>شاخه شرطی</strong><small>در مرحلهٔ اجرای گراف فعال می‌شود</small></span></div>
             <div class="graph-palette-item muted"><span class="palette-symbol notification">⌁</span><span><strong>اعلان / زمان‌بند</strong><small>در مرحلهٔ اجرای گراف فعال می‌شود</small></span></div>
             <div class="graph-palette-divider"></div>
             <p>برای افزودن «تأیید» یا «اقدام» روی آن بزنید. برای اتصال، دایرهٔ خروجی یک گره را بزنید و سپس دایرهٔ ورودی گره مقصد را انتخاب کنید. روی خط اتصال بزنید تا شاخه (transition_key)، برچسب دکمهٔ تأیید، شرط عبور خودکار و حذف آن را تنظیم کنید.</p>
-            <p class="mb-0">شاخه، زمان‌بند و اجرای موازی پس از تکمیل موتور اجرای گراف فعال می‌شوند تا درخواست‌های جاری بی‌خطر بمانند.</p>
+            <p class="mb-0">گره اتصال مسیرها چند شاخه را به هم می‌رساند؛ شاخهٔ شرطی و اعلان همچنان پس از تکمیل موتور اجرای گراف فعال می‌شوند تا درخواست‌های جاری بی‌خطر بمانند.</p>
         </aside>
 
         <div class="workflow-graph-viewport" id="workflow-graph-viewport">
@@ -192,6 +198,7 @@
                 data-edge-url="{{ route('workflows.graph.edges.connect', $workflow) }}"
                 data-edge-base-url="{{ url('/workflows/'.$workflow->id.'/graph/edges') }}"
                 data-can-edit="{{ $canEdit ? '1' : '0' }}"
+                data-node-url="{{ route('workflows.graph.nodes.store', $workflow) }}"
                 data-initial-x="{{ $viewport['x'] ?? 0 }}"
                 data-initial-y="{{ $viewport['y'] ?? 0 }}"
                 data-initial-zoom="{{ $viewport['zoom'] ?? 1 }}"
@@ -229,6 +236,18 @@
                             @if($node->node_type === 'start')<span class="graph-port graph-port-out"></span>@else<span class="graph-port graph-port-in"></span>@endif
                             <span>{{ $node->node_type === 'start' ? 'شروع' : 'پایان' }}</span>
                             <small>{{ $node->label }}</small>
+                        </div>
+                    @elseif($node->node_type === 'join')
+                        <div
+                            class="workflow-graph-node graph-terminal-node join"
+                            data-graph-node-id="{{ $node->id }}"
+                            data-node-type="join"
+                            style="left: {{ $node->position_x }}px; top: {{ $node->position_y }}px;"
+                        >
+                            <span class="graph-port graph-port-in"></span>
+                            <span class="graph-port graph-port-out"></span>
+                            <span>اتصال مسیرها</span>
+                            <small>{{ ($node->configuration['join_policy'] ?? 'all') === 'all' ? 'همهٔ مسیرها' : 'هر یک از مسیرها' }}</small>
                         </div>
                     @elseif($step !== null)
                         <button

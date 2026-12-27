@@ -140,7 +140,7 @@ final class WorkflowInstanceGraphService
             if (
                 in_array(
                     $node->node_type,
-                    ['start', 'end'],
+                    ['start', 'end', 'join'],
                     true
                 )
             ) {
@@ -191,6 +191,9 @@ final class WorkflowInstanceGraphService
 
                         'label' =>
                             $node->label,
+
+                        'configuration' =>
+                            $node->configuration,
 
                         'sort_order' =>
                             $sortOrder,
@@ -901,6 +904,17 @@ final class WorkflowInstanceGraphService
                         'end' => false,
                     ];
                 }
+            } elseif ($target->node_type === 'join') {
+
+                /*
+                 * گره اتصال با سیاست «all» وقتی عبور می‌کند که هیچ مسیر ورودی
+                 * دیگری در حالت «در انتظار اقدام» نباشد؛ شاخه‌ای که هرگز فعال
+                 * نشده (مسیر انتخاب‌نشده) مانع عبور نیست.
+                 */
+
+                if (!$this->joinSatisfied((int) $target->id, $target, $nodes, $edgesBySource, $stepsById)) {
+                    continue;
+                }
             } elseif ($target->node_type === 'end') {
 
                 return [
@@ -938,6 +952,57 @@ final class WorkflowInstanceGraphService
             'step' => null,
             'end' => false,
         ];
+    }
+
+
+    /**
+     * آیا همهٔ مسیرهای ورودی گره اتصال به پایان رسیده‌اند؟
+     *
+     * سیاست پیش‌فرض «all» است؛ «any» همیشه عبور می‌دهد. مرحلهٔ «pending» یعنی
+     * مسیر موازی دیگری هنوز منتظر اقدام است و عبور نمی‌دهیم؛ سایر وضعیت‌ها
+     * (تأییدشده، ردشدهٔ شاخه، در انتظارِ هرگز فعال‌نشده) مانع نیستند.
+     *
+     * @param  array<int, WorkflowInstanceNode>       $nodes
+     * @param  array<int, list<WorkflowInstanceEdge>> $edgesBySource
+     * @param  array<int, WorkflowInstanceStep>       $stepsById
+     */
+    private function joinSatisfied(
+        int $joinId,
+        WorkflowInstanceNode $joinNode,
+        array $nodes,
+        array $edgesBySource,
+        array $stepsById
+    ): bool {
+
+        $policy = $joinNode->configuration['join_policy'] ?? 'all';
+
+        if ($policy === 'any') {
+            return true;
+        }
+
+
+        foreach ($edgesBySource as $edges) {
+            foreach ($edges as $edge) {
+                if ((int) $edge->target_node_id !== $joinId) {
+                    continue;
+                }
+
+                $source = $nodes[(int) $edge->source_node_id] ?? null;
+
+                if ($source === null || $source->workflow_instance_step_id === null) {
+                    continue;
+                }
+
+                $sourceStep = $stepsById[(int) $source->workflow_instance_step_id] ?? null;
+
+                if ($sourceStep !== null && $sourceStep->status === 'pending') {
+                    return false;
+                }
+            }
+        }
+
+
+        return true;
     }
 
 

@@ -15,3 +15,7 @@ Schedule::command('app:scheduled-database-backup')
 Schedule::command('app:operational-health-check')
     ->everyFiveMinutes()
     ->withoutOverlapping(10);
+
+Schedule::command('app:workflow-due-reminders')
+    ->everyTenMinutes()
+    ->withoutOverlapping(10);

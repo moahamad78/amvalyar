@@ -101,10 +101,19 @@ final class WorkflowStepController extends Controller
         $data['rejection_action'] =
             $rejectionActions[0];
 
+        $warehousePriority =
+            $data['warehouse_priority'] ?? null;
+
+        unset($data['warehouse_priority']);
+
         $data['settings'] = [
             'approval_mode' => $approvalMode,
             'rejection_actions' => $rejectionActions,
         ];
+
+        if (!empty($warehousePriority)) {
+            $data['settings']['warehouse_priority'] = $warehousePriority;
+        }
 
 
         $step = DB::transaction(function () use ($workflow, $data): WorkflowStep {
@@ -269,6 +278,15 @@ final class WorkflowStepController extends Controller
 
         $existingSettings['rejection_actions'] =
             $rejectionActions;
+
+        $warehousePriority =
+            $data['warehouse_priority'] ?? null;
+
+        unset($data['warehouse_priority']);
+
+        if (!empty($warehousePriority)) {
+            $existingSettings['warehouse_priority'] = $warehousePriority;
+        }
 
         $data['settings'] =
             $existingSettings;

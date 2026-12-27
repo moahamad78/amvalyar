@@ -104,7 +104,57 @@ final class WorkflowGraphDesignerService
                     ],
                 ]);
             }
+
+            $this->bumpGraphRevision($workflow);
         });
+    }
+
+    /**
+     * شمارندهٔ ویرایش بوم؛ با هر ذخیرهٔ طراحی یکی بالا می‌رود تا در کارتابل و
+     * صفحهٔ انتشار معلوم باشد این طرح چند بار عوض شده است.
+     */
+    private function bumpGraphRevision(Workflow $workflow): void
+    {
+        $workflow->forceFill([
+            'graph_revision' => ((int) $workflow->graph_revision) + 1,
+        ])->saveQuietly();
+    }
+
+    /**
+     * گره اتصال (join) بدون مرحلهٔ اجرایی؛ چند مسیر ورودی را به هم می‌رساند.
+     * سیاست «all» یعنی عبور پس از پایان همهٔ مسیرها و «any» یعنی با رسیدن اولین مسیر.
+     */
+    public function createJoinNode(
+        Workflow $workflow,
+        int $x = 0,
+        int $y = 0,
+        string $joinPolicy = 'all'
+    ): WorkflowGraphNode {
+        if (! in_array($joinPolicy, ['all', 'any'], true)) {
+            throw ValidationException::withMessages([
+                'join_policy' => 'سیاست اتصال باید all یا any باشد.',
+            ]);
+        }
+
+        if ($workflow->graphNodes()->where('node_type', 'join')->count() >= 20) {
+            throw ValidationException::withMessages([
+                'node_type' => 'این بوم بیش از حد گره اتصال دارد.',
+            ]);
+        }
+
+        $node = $workflow->graphNodes()->create([
+            'node_key' => 'join-'.bin2hex(random_bytes(4)),
+            'node_type' => 'join',
+            'label' => 'اتصال مسیرها',
+            'position_x' => max(0, min(12000, $x)),
+            'position_y' => max(0, min(7000, $y)),
+            'configuration' => ['join_policy' => $joinPolicy],
+            'is_active' => true,
+        ]);
+
+        $this->bumpGraphRevision($workflow);
+
+        return $node;
     }
 
     public function connectNodes(Workflow $workflow, int $sourceNodeId, int $targetNodeId): WorkflowGraphEdge
@@ -164,7 +214,7 @@ final class WorkflowGraphDesignerService
             ? null
             : 'شاخهٔ '.substr($transitionKey, strlen('branch-'));
 
-        return $workflow->graphEdges()->firstOrCreate(
+        $edge = $workflow->graphEdges()->firstOrCreate(
             [
                 'source_node_id' => $source->id,
                 'target_node_id' => $target->id,
@@ -176,6 +226,10 @@ final class WorkflowGraphDesignerService
                 'is_active' => true,
             ]
         );
+
+        $this->bumpGraphRevision($workflow);
+
+        return $edge;
     }
 
     /**
@@ -277,6 +331,8 @@ final class WorkflowGraphDesignerService
 
         $edge->update($attributes);
 
+        $this->bumpGraphRevision($workflow);
+
         return $edge->fresh();
     }
 
@@ -370,6 +426,8 @@ final class WorkflowGraphDesignerService
         }
 
         $edge->delete();
+
+        $this->bumpGraphRevision($workflow);
     }
 
     /**
@@ -387,15 +445,16 @@ final class WorkflowGraphDesignerService
             ->where('is_active', true)
             ->whereIn('source_node_id', $nodeIds)
             ->whereIn('target_node_id', $nodeIds)
-            ->get(['id', 'source_node_id', 'target_node_id']);
+            ->get(['id', 'source_node_id', 'target_node_id', 'transition_key']);
 
         $blockers = [];
         $warnings = [];
         $starts = $nodes->where('node_type', 'start')->values();
         $ends = $nodes->where('node_type', 'end')->values();
         $businessNodes = $nodes
-            ->reject(fn (WorkflowGraphNode $node): bool => in_array($node->node_type, ['start', 'end'], true))
+            ->reject(fn (WorkflowGraphNode $node): bool => in_array($node->node_type, ['start', 'end', 'join'], true))
             ->values();
+        $joinNodes = $nodes->where('node_type', 'join')->values();
 
         if ($starts->count() !== 1) {
             $blockers[] = 'فرآیند باید دقیقاً یک گره شروع داشته باشد.';
@@ -435,13 +494,34 @@ final class WorkflowGraphDesignerService
             }
         }
 
+        foreach ($joinNodes as $node) {
+            $nodeId = (int) $node->id;
+            if (count($incoming[$nodeId] ?? []) < 2) {
+                $blockers[] = 'گره اتصال «'.$node->label.'» باید حداقل دو مسیر ورودی داشته باشد.';
+            }
+            if (count($outgoing[$nodeId] ?? []) < 1) {
+                $blockers[] = 'گره اتصال «'.$node->label.'» خروجی ندارد.';
+            }
+        }
+
+        foreach ($businessNodes->where('node_type', 'decision') as $node) {
+            $keys = $edges
+                ->where('source_node_id', $node->id)
+                ->pluck('transition_key')
+                ->map(fn (mixed $key): string => trim((string) $key))
+                ->unique();
+            if ($keys->count() < 2) {
+                $blockers[] = 'گره تصمیم «'.$node->label.'» باید حداقل دو خروجی با کلید متفاوت داشته باشد.';
+            }
+        }
+
         if ($starts->count() === 1 && $ends->count() === 1) {
             $reachable = $this->reachableFrom((int) $starts->first()->id, $outgoing);
             if (!in_array((int) $ends->first()->id, $reachable, true)) {
                 $blockers[] = 'از گره شروع، مسیری تا گره پایان وجود ندارد.';
             }
 
-            foreach ($businessNodes as $node) {
+            foreach ($businessNodes->concat($joinNodes) as $node) {
                 if (!in_array((int) $node->id, $reachable, true)) {
                     $blockers[] = 'گره «'.$node->label.'» از گره شروع قابل دسترسی نیست.';
                 }

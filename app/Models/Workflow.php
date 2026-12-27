@@ -25,6 +25,9 @@ final class Workflow extends Model
         'canvas_viewport',
         'is_active',
         'is_default',
+        'published_at',
+        'published_by',
+        'graph_revision',
         'version',
         'created_by',
         'updated_by',
@@ -40,6 +43,15 @@ final class Workflow extends Model
             'boolean',
 
         'version' =>
+            'integer',
+
+        'published_at' =>
+            'datetime',
+
+        'published_by' =>
+            'integer',
+
+        'graph_revision' =>
             'integer',
 
         'canvas_viewport' =>

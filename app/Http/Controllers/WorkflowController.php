@@ -17,6 +17,7 @@ use App\Services\WorkflowReadinessService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 final class WorkflowController extends Controller
@@ -497,7 +498,19 @@ final class WorkflowController extends Controller
         $this->ensureVisible($request->user(), $workflow);
         $workflowReadinessService->assertPublishable($workflow->fresh(['steps']));
 
-        DB::transaction(function () use ($request, $workflow): void {
+        $hasGraph = $workflow->graphNodes()->exists();
+
+        if ($hasGraph) {
+            $graphValidation = app(WorkflowGraphDesignerService::class)->validate($workflow->fresh());
+
+            if (!$graphValidation['ready']) {
+                throw ValidationException::withMessages([
+                    'workflow' => 'بوم طراحی هنوز آمادهٔ انتشار نیست: '.implode(' ', $graphValidation['blockers']),
+                ]);
+            }
+        }
+
+        DB::transaction(function () use ($request, $workflow, $hasGraph): void {
             $makeDefault = $request->boolean('make_default');
 
             if ($makeDefault) {
@@ -511,6 +524,9 @@ final class WorkflowController extends Controller
             $workflow->update([
                 'is_active' => true,
                 'is_default' => $makeDefault || $workflow->is_default,
+                'designer_mode' => $hasGraph ? 'graph' : $workflow->designer_mode,
+                'published_at' => now(),
+                'published_by' => $request->user()->id,
                 'updated_by' => $request->user()->id,
                 'version' => ((int) $workflow->version) + 1,
             ]);
@@ -521,7 +537,9 @@ final class WorkflowController extends Controller
         $auditLogService->log(
             action: 'workflow.published',
             subject: $workflow,
-            newValues: $workflow->only(['is_active', 'is_default', 'version']),
+            newValues: $workflow->only([
+                'is_active', 'is_default', 'designer_mode', 'published_at', 'published_by', 'graph_revision', 'version',
+            ]),
             description: 'انتشار گردش‌کار «'.$workflow->name.'» برای درخواست‌های جدید',
             request: $request
         );

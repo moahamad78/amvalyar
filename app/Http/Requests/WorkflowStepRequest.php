@@ -159,6 +159,14 @@ final class WorkflowStepRequest extends FormRequest
                 ]),
             ],
 
+            'warehouse_priority' => [
+                'nullable',
+                Rule::in([
+                    'first_active',
+                    'manager_first',
+                ]),
+            ],
+
             'description' => [
                 'nullable',
                 'string',

@@ -22,12 +22,14 @@ final class WorkflowInstanceNode extends Model
         'node_key',
         'node_type',
         'label',
+        'configuration',
         'sort_order',
     ];
 
     protected $casts = [
         'workflow_instance_step_id' => 'integer',
         'workflow_graph_node_id' => 'integer',
+        'configuration' => 'array',
         'sort_order' => 'integer',
     ];
 

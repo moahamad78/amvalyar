@@ -373,6 +373,12 @@ final class WorkflowRuntimeService
             'status' =>
                 'pending',
 
+            'reminded_at' =>
+                null,
+
+            'escalated_at' =>
+                null,
+
             'activated_at' =>
                 now(),
 

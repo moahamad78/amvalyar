@@ -46,7 +46,7 @@ final class WorkflowApproverResolver
         // not from a hard-coded person in the workflow template.
         if (in_array($step->code, ['WAREHOUSE', 'FINAL-WAREHOUSE-DELIVERY'], true) || $step->approver_type === 'warehouse_manager') {
             $siteId = $this->warehouseSiteId($instance);
-            if ($siteId !== null) return $this->resolveSiteWarehouse($instance, $siteId, $this->warehouseAbility($instance));
+            if ($siteId !== null) return $this->resolveSiteWarehouse($instance, $siteId, $this->warehouseAbility($instance), $step);
         }
 
 
@@ -124,12 +124,27 @@ final class WorkflowApproverResolver
         return 'issue';
     }
 
-    private function resolveSiteWarehouse(WorkflowInstance $instance, int $siteId, string $ability): array
+    private function resolveSiteWarehouse(WorkflowInstance $instance, int $siteId, string $ability, WorkflowInstanceStep $step): array
     {
-        $access = WarehouseSiteAccess::query()->where('company_id', $instance->company_id)->where('site_id', $siteId)
+        $accesses = WarehouseSiteAccess::query()->where('company_id', $instance->company_id)->where('site_id', $siteId)
             ->where('can_'.$ability, true)->whereHas('user', fn ($query) => $query->where('is_active', true)
                 ->whereHas('role', fn ($role) => $role->whereIn('name', ['warehouse_manager', 'warehouse_supervisor'])->where('is_active', true)))
-            ->with('user')->orderBy('id')->first();
+            ->with('user.role')->orderBy('id')->get();
+
+        /*
+         * سیاست پیش‌فرض «first_active» همان رفتار قبلی است (اولین ردیف دسترسی
+         * سایت). با «manager_first» اگر انباردار ارشد دسترسی داشته باشد او اول
+         * انتخاب می‌شود و در نبودش سرپرست انبار.
+         */
+        $priority = $step->settings['warehouse_priority'] ?? 'first_active';
+
+        $access = $priority === 'manager_first'
+            ? $accesses->sortBy(fn (WarehouseSiteAccess $item): array => [
+                $item->user?->role?->name === 'warehouse_manager' ? 0 : 1,
+                (int) $item->id,
+            ])->first()
+            : $accesses->first();
+
         if ($access === null) {
             throw ValidationException::withMessages(['warehouse_site_id' => 'برای انبار سایت این فرایند، انباردارِ دارای دسترسی عملیاتی تعریف نشده است.']);
         }

@@ -973,6 +973,16 @@ Route::delete('/workflows/{workflow}/graph/edges/{edge}', [
     ])
     ->name('workflows.graph.edges.destroy');
 
+Route::post('/workflows/{workflow}/graph/nodes', [
+    WorkflowGraphController::class,
+    'storeNode',
+])
+    ->middleware([
+        EnsureActiveLoginSession::class,
+        'permission:workflows.edit',
+    ])
+    ->name('workflows.graph.nodes.store');
+
 /*
 |--------------------------------------------------------------------------
 | My Approvals
