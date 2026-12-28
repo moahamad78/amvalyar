@@ -22,7 +22,7 @@ final class ForceHttps
         $mustRedirect = app()->environment('production')
             && config('production.require_https', true)
             && ! $request->isSecure()
-            && ! $request->routeIs('health.ready', 'up');
+            && ! $request->routeIs('health', 'health.ready', 'up');
 
         if (! $mustRedirect) {
             return $next($request);

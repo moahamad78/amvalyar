@@ -22,16 +22,11 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware) {
         /*
-         * فقط واسط‌های داخلی Docker اجازهٔ تعیین IP و پروتکل کلاینت را دارند.
-         * با «*» هر درخواست مستقیم می‌توانست X-Forwarded-For را جعل کند و
-         * throttle و لاگ‌های حسابرسی را بی‌اثر کند.
+         * Render پیش از برنامه TLS را پایان می‌دهد و درخواست را از یک واسط
+         * با IP عمومی می‌فرستد؛ پس باید همهٔ واسط‌ها مورد اعتماد باشند، وگرنه
+         * ForceHttps درخواست HTTPS را ناامن می‌بیند و حلقهٔ ریدایرکت می‌سازد.
          */
-        $middleware->trustProxies(at: [
-            '127.0.0.1',
-            '10.0.0.0/8',
-            '172.16.0.0/12',
-            '192.168.0.0/16',
-        ]);
+        $middleware->trustProxies(at: '*');
 
         $middleware->append(AddSecurityHeaders::class);
         $middleware->append(ForceHttps::class);
