@@ -164,18 +164,27 @@ final class SpecialistApprovalRouteSettingsTest extends TestCase
         );
 
         self::assertStringContainsString(
-            "'approver_type'",
+            '$user->role_id',
             $source
+        );
+
+        $branchSource =
+            file_get_contents(
+                app_path(
+                    'Models/WorkflowInstanceBranch.php'
+                )
+            );
+
+        self::assertIsString($branchSource);
+
+        self::assertStringContainsString(
+            "'approver_type'",
+            $branchSource
         );
 
         self::assertStringContainsString(
             "'role'",
-            $source
-        );
-
-        self::assertStringContainsString(
-            '$user->role_id',
-            $source
+            $branchSource
         );
     }
 

@@ -55,15 +55,6 @@ final class SpecialistApprovalController extends Controller
 
 
         if (
-            ! $user->hasPermission(
-                WorkflowStepClaimService::APPROVAL_PERMISSION
-            )
-        ) {
-            $query->whereRaw('1 = 0');
-        }
-
-
-        if (
             !$user->isSuperAdmin()
         ) {
 
@@ -73,58 +64,7 @@ final class SpecialistApprovalController extends Controller
             );
 
 
-            $query->where(
-                function ($query) use (
-                    $user,
-                    $employee
-                ): void {
-
-                    $query->where(
-                        'resolved_user_id',
-                        $user->id
-                    );
-
-
-                    if (
-                        $employee !== null
-                    ) {
-
-                        $query->orWhere(
-                            'resolved_employee_id',
-                            $employee->id
-                        );
-                    }
-
-
-                    /*
-                     * Role queue:
-                     * every active user whose current role matches the
-                     * configured specialist role may see the pending branch.
-                     */
-                    if (
-                        $user->role_id
-                        !==
-                        null
-                    ) {
-
-                        $query->orWhere(
-                            function ($query) use (
-                                $user
-                            ): void {
-
-                                $query->where(
-                                    'approver_type',
-                                    'role'
-                                )
-                                ->where(
-                                    'approver_reference_id',
-                                    $user->role_id
-                                );
-                            }
-                        );
-                    }
-                }
-            );
+            $query->approvalVisibleTo($user, $employee);
         }
 
 
@@ -548,16 +488,8 @@ final class SpecialistApprovalController extends Controller
         WorkflowInstanceBranch $branch
     ): void {
 
-        if (
-            ! $user->hasPermission(
-                WorkflowStepClaimService::APPROVAL_PERMISSION
-            )
-        ) {
-            abort(
-                403,
-                'برای اقدام روی تأییدها به مجوز تأیید (approvals.act) نیاز است.'
-            );
-        }
+        app(WorkflowStepClaimService::class)
+            ->assertCanApprove($user);
 
 
         if (

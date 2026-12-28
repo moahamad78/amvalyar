@@ -162,15 +162,8 @@ final class TaskCenterService
         User $user,
         ?Employee $employee
     ): Collection {
-        if (
-            ! $user->hasPermission(
-                WorkflowStepClaimService::APPROVAL_PERMISSION
-            )
-        ) {
-            return collect();
-        }
-
         return WorkflowInstanceStep::query()
+            ->approvalVisibleTo($user, $employee)
             ->where(
                 'status',
                 'pending'
@@ -188,34 +181,6 @@ final class TaskCenterService
                             'status',
                             'pending'
                         );
-                }
-            )
-            ->where(
-                function ($query) use (
-                    $user,
-                    $employee
-                ): void {
-
-                    $query->where(
-                        'resolved_user_id',
-                        $user->id
-                    );
-
-                    if ($employee !== null) {
-
-                        $query->orWhere(
-                            'resolved_employee_id',
-                            $employee->id
-                        );
-                    }
-
-                    if ($user->role_id !== null) {
-
-                        $query->orWhere(
-                            fn ($roleQueue) =>
-                                $roleQueue->pendingForRoleQueue($user)
-                        );
-                    }
                 }
             )
             ->with([
@@ -258,15 +223,8 @@ final class TaskCenterService
         User $user,
         ?Employee $employee
     ): Collection {
-        if (
-            ! $user->hasPermission(
-                WorkflowStepClaimService::APPROVAL_PERMISSION
-            )
-        ) {
-            return collect();
-        }
-
         return WorkflowInstanceBranch::query()
+            ->approvalVisibleTo($user, $employee)
             ->where(
                 'company_id',
                 $user->company_id
@@ -283,48 +241,6 @@ final class TaskCenterService
                         'status',
                         'pending'
                     );
-                }
-            )
-            ->where(
-                function ($query) use (
-                    $user,
-                    $employee
-                ): void {
-
-                    $query->where(
-                        'resolved_user_id',
-                        $user->id
-                    );
-
-                    if ($employee !== null) {
-
-                        $query->orWhere(
-                            'resolved_employee_id',
-                            $employee->id
-                        );
-                    }
-
-                    /*
-                     * Role queue: SpecialistApprovalController lets every
-                     * active user with the configured role act on the branch.
-                     * Keep the task center in line with that rule.
-                     */
-                    if ($user->role_id !== null) {
-
-                        $query->orWhere(
-                            function ($query) use ($user): void {
-
-                                $query->where(
-                                    'approver_type',
-                                    'role'
-                                )
-                                ->where(
-                                    'approver_reference_id',
-                                    $user->role_id
-                                );
-                            }
-                        );
-                    }
                 }
             )
             ->with([

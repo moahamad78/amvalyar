@@ -181,6 +181,53 @@ final class WorkflowInstanceStep extends Model
 
 
     /**
+     * مراحل قابل مشاهده و اقدام برای کاربر: تخصیص مستقیم به کاربر یا
+     * کارمند، یا صف نقش. کاربر بدون مجوز approvals.act هیچ مرحله‌ای نمی‌بیند.
+     */
+    public function scopeApprovalVisibleTo(
+        Builder $query,
+        User $user,
+        ?Employee $employee
+    ): Builder {
+
+        if (
+            ! $user->hasPermission(
+                WorkflowStepClaimService::APPROVAL_PERMISSION
+            )
+        ) {
+            return $query->whereRaw('1 = 0');
+        }
+
+
+        return $query->where(
+            function (Builder $assigned) use ($user, $employee): void {
+
+                $assigned->where(
+                    'resolved_user_id',
+                    $user->id
+                );
+
+                if ($employee !== null) {
+
+                    $assigned->orWhere(
+                        'resolved_employee_id',
+                        $employee->id
+                    );
+                }
+
+                if ($user->role_id !== null) {
+
+                    $assigned->orWhere(
+                        fn (Builder $roleQueue) =>
+                            $roleQueue->pendingForRoleQueue($user)
+                    );
+                }
+            }
+        );
+    }
+
+
+    /**
      * مراحلی که کاربر به‌خاطر نقشش می‌تواند ببیند:
      * صف نقشِ برنداشته‌شده یا برداشته‌شده توسط خودش،
      * و امضای چندگانه‌ای که او هنوز امضا نکرده است.
@@ -190,16 +237,7 @@ final class WorkflowInstanceStep extends Model
         User $user
     ): Builder {
 
-        if (
-            $user->role_id === null
-            || ! $user->hasPermission(
-                WorkflowStepClaimService::APPROVAL_PERMISSION
-            )
-        ) {
-            /*
-             * عضویت در نقش بدون مجوز تأیید یعنی کاربر نمی‌تواند این مرحله را
-             * اقدام کند؛ نمایش آن در کارتابل و شمارنده‌ها فقط ۴۰۳ می‌دهد.
-             */
+        if ($user->role_id === null) {
             return $query->whereRaw('1 = 0');
         }
 

@@ -713,45 +713,8 @@ $this->push(
         ?Employee $employee
     ) {
 
-        if (
-            ! $user->hasPermission(
-                WorkflowStepClaimService::APPROVAL_PERMISSION
-            )
-        ) {
-            return WorkflowInstanceStep::query()->whereRaw('1 = 0');
-        }
-
         return WorkflowInstanceStep::query()
-            ->where(
-                function ($query) use (
-                    $user,
-                    $employee
-                ): void {
-
-                    $query->where(
-                        'resolved_user_id',
-                        $user->id
-                    );
-
-                    if (
-                        $employee !== null
-                    ) {
-
-                        $query->orWhere(
-                            'resolved_employee_id',
-                            $employee->id
-                        );
-                    }
-
-                    if ($user->role_id !== null) {
-
-                        $query->orWhere(
-                            fn ($roleQueue) =>
-                                $roleQueue->pendingForRoleQueue($user)
-                        );
-                    }
-                }
-            );
+            ->approvalVisibleTo($user, $employee);
     }
 
 
@@ -760,37 +723,8 @@ $this->push(
         ?Employee $employee
     ) {
 
-        if (
-            ! $user->hasPermission(
-                WorkflowStepClaimService::APPROVAL_PERMISSION
-            )
-        ) {
-            return WorkflowInstanceBranch::query()->whereRaw('1 = 0');
-        }
-
         return WorkflowInstanceBranch::query()
-            ->where(
-                function ($query) use (
-                    $user,
-                    $employee
-                ): void {
-
-                    $query->where(
-                        'resolved_user_id',
-                        $user->id
-                    );
-
-                    if (
-                        $employee !== null
-                    ) {
-
-                        $query->orWhere(
-                            'resolved_employee_id',
-                            $employee->id
-                        );
-                    }
-                }
-            );
+            ->approvalVisibleTo($user, $employee, includeRole: false);
     }
 
 

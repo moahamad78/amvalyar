@@ -46,6 +46,36 @@ final class WorkflowStepClaimService
 
 
     /**
+     * فقط کاربر با مجوز approvals.act می‌تواند مرحله یا شاخهٔ تأیید را
+     * ببیند و روی آن اقدام کند.
+     */
+    public function canApprove(
+        User $user
+    ): bool {
+
+        return $user->hasPermission(
+            self::APPROVAL_PERMISSION
+        );
+    }
+
+
+    public function assertCanApprove(
+        User $user
+    ): void {
+
+        if ($this->canApprove($user)) {
+            return;
+        }
+
+
+        abort(
+            403,
+            'برای اقدام روی تأییدها به مجوز تأیید (approvals.act) نیاز است.'
+        );
+    }
+
+
+    /**
      * مرحلهٔ صف نقش را به کاربر جاری قفل می‌کند تا دو نفر همزمان
      * یک کار را برندارند.
      */

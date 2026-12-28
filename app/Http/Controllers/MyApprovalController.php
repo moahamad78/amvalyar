@@ -58,19 +58,6 @@ final class MyApprovalController extends Controller
 
 
         /*
-         * کارتابل فقط برای کاربری معنا دارد که مجوز اقدام روی تأییدها را
-         * دارد؛ با approvals.view تنها، دکمه‌های صفحه به ۴۰۳ می‌رسیدند.
-         */
-        if (
-            ! $user->hasPermission(
-                WorkflowStepClaimService::APPROVAL_PERMISSION
-            )
-        ) {
-            $query->whereRaw('1 = 0');
-        }
-
-
-        /*
         |--------------------------------------------------------------------------
         | Tenant
         |--------------------------------------------------------------------------
@@ -99,34 +86,7 @@ final class MyApprovalController extends Controller
         |--------------------------------------------------------------------------
         */
 
-        $query->where(
-            function ($query) use (
-                $user,
-                $employee
-            ): void {
-
-                $query->where(
-                    'resolved_user_id',
-                    $user->id
-                );
-
-                if ($employee !== null) {
-
-                    $query->orWhere(
-                        'resolved_employee_id',
-                        $employee->id
-                    );
-                }
-
-                if ($user->role_id !== null) {
-
-                    $query->orWhere(
-                        fn ($roleQueue) =>
-                            $roleQueue->pendingForRoleQueue($user)
-                    );
-                }
-            }
-        );
+        $query->approvalVisibleTo($user, $employee);
 
 
         $steps =
@@ -1267,16 +1227,8 @@ final class MyApprovalController extends Controller
         WorkflowInstanceStep $step
     ): void {
 
-        if (
-            ! $user->hasPermission(
-                WorkflowStepClaimService::APPROVAL_PERMISSION
-            )
-        ) {
-            abort(
-                403,
-                'برای اقدام روی تأییدها به مجوز تأیید (approvals.act) نیاز است.'
-            );
-        }
+        app(WorkflowStepClaimService::class)
+            ->assertCanApprove($user);
 
 
         $step->loadMissing(
