@@ -333,11 +333,51 @@ final class WorkflowApproverResolver
                 ->where(
                     'is_active',
                     true
-                );
+                )
+                ->with([
+                    'role' => fn ($query) => $query->withoutGlobalScope(
+                        'tenant-role'
+                    ),
+                    'role.permissions',
+                ])
+                ->orderBy('id')
+                ->get();
 
         $approvalMode =
             $step->approval_mode
             ?: 'single';
+
+
+        if ($roleUsers->isEmpty()) {
+
+            throw ValidationException::withMessages([
+                'approver_reference_id' =>
+                    'هیچ کاربر فعال دارای این نقش در شرکت وجود ندارد.',
+            ]);
+        }
+
+
+        /*
+         * عضویت در نقش به‌تنهایی یعنی تأییدکننده بودن نیست؛ مسیر تأیید با
+         * permission:approvals.act محافظت می‌شود. اگر هیچ عضوی این مجوز را
+         * نداشته باشد، مرحله در کارتابل می‌ماند و درخواست بی‌صدا قفل می‌شود.
+         */
+
+        $approverIds =
+            $this->stepClaimService
+                ->roleUserIdsWithApprovalPermission(
+                    (int) $instance->company_id,
+                    (int) $role->id
+                );
+
+
+        if ($approverIds === []) {
+
+            throw ValidationException::withMessages([
+                'approver_reference_id' =>
+                    'هیچ کاربر فعالِ این نقش مجوز تأیید (approvals.act) ندارد؛ این مرحله بدون تأییدکنندهٔ مجاز قابل اجرا نیست.',
+            ]);
+        }
 
 
         if (
@@ -347,40 +387,6 @@ final class WorkflowApproverResolver
                 true
             )
         ) {
-
-            if (!$roleUsers->exists()) {
-
-                throw ValidationException::withMessages([
-                    'approver_reference_id' =>
-                        'هیچ کاربر فعال دارای این نقش در شرکت وجود ندارد.',
-                ]);
-            }
-
-
-            /*
-             * «همهٔ نقش» تنها وقتی معنا دارد که دست‌کم یک عضو واقعاً مجاز به
-             * تأیید باشد؛ اگر کسی مجوز approvals.act نداشته باشد، مرحله هرگز
-             * کامل نمی‌شود و درخواست قفل می‌ماند.
-             */
-
-            if (
-                $approvalMode === WorkflowStepClaimService::MODE_ROLE_ALL
-                &&
-                $this->stepClaimService
-                    ->roleUserIdsWithApprovalPermission(
-                        (int) $instance->company_id,
-                        (int) $role->id
-                    )
-                ===
-                []
-            ) {
-
-                throw ValidationException::withMessages([
-                    'approver_reference_id' =>
-                        'هیچ کاربر فعالِ این نقش مجوز تأیید (approvals.act) ندارد؛ حالت «همهٔ نقش» بدون تأییدکنندهٔ مجاز قابل اجرا نیست.',
-                ]);
-            }
-
 
             /*
              * صف نقش: هیچ کاربر قطعی تخصیص نمی‌یابد؛
@@ -395,17 +401,28 @@ final class WorkflowApproverResolver
         }
 
 
+        /*
+         * حالت تک‌نفره: اولین کاربر فعالِ دارای مجوز تأیید انتخاب می‌شود.
+         * عضوی که مجوز تأیید ندارد نباید مسئول مرحله شود.
+         */
+
         $user =
             $roleUsers
-                ->orderBy('id')
-                ->first();
+                ->first(
+                    fn (User $candidate): bool =>
+                        in_array(
+                            (int) $candidate->id,
+                            $approverIds,
+                            true
+                        )
+                );
 
 
         if ($user === null) {
 
             throw ValidationException::withMessages([
                 'approver_reference_id' =>
-                    'هیچ کاربر فعال دارای این نقش در شرکت وجود ندارد.',
+                    'هیچ کاربر فعالِ این نقش مجوز تأیید (approvals.act) ندارد؛ این مرحله بدون تأییدکنندهٔ مجاز قابل اجرا نیست.',
             ]);
         }
 

@@ -74,7 +74,7 @@ final class WorkflowReadinessService
             }
 
             if ($step->approver_type === 'role') {
-                $this->checkRole($workflow, $step, $prefix, $blockers);
+                $this->checkRole($workflow, $step, $prefix, $blockers, $warnings);
             }
 
             if ($step->approver_type === 'warehouse_manager' && blank($step->approver_reference_id)) {
@@ -172,8 +172,11 @@ final class WorkflowReadinessService
         }
     }
 
-    /** @param list<array{title: string, message: string}> $blockers */
-    private function checkRole(Workflow $workflow, WorkflowStep $step, string $prefix, array &$blockers): void
+    /**
+     * @param list<array{title: string, message: string}> $blockers
+     * @param list<array{title: string, message: string}> $warnings
+     */
+    private function checkRole(Workflow $workflow, WorkflowStep $step, string $prefix, array &$blockers, array &$warnings): void
     {
         if (blank($step->approver_reference_id)) {
             $blockers[] = $this->finding($prefix.' نقش مسئول ندارد', 'یک نقش فعال برای این مرحله انتخاب کنید.');
@@ -202,6 +205,14 @@ final class WorkflowReadinessService
             $blockers[] = $this->finding($prefix.' نقش نامعتبر دارد', 'نقش مسئول را از نقش‌های فعال شرکت انتخاب کنید.');
         } elseif (!$hasAssignee) {
             $blockers[] = $this->finding($prefix.' جانشین فعال ندارد', 'حداقل یک کاربر فعال با نقش انتخاب‌شده ایجاد یا فعال کنید.');
+        } elseif (app(WorkflowStepClaimService::class)->roleUserIdsWithApprovalPermission(
+            (int) $workflow->company_id,
+            (int) $step->approver_reference_id
+        ) === []) {
+            $warnings[] = $this->finding(
+                $prefix.' تأییدکنندهٔ مجاز ندارد',
+                'کاربران فعال این نقش مجوز approvals.act ندارند؛ در صورت شروع گردش، این مرحله در کارتابل متوقف می‌شود.'
+            );
         }
     }
 
