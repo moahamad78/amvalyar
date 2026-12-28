@@ -58,6 +58,19 @@ final class MyApprovalController extends Controller
 
 
         /*
+         * کارتابل فقط برای کاربری معنا دارد که مجوز اقدام روی تأییدها را
+         * دارد؛ با approvals.view تنها، دکمه‌های صفحه به ۴۰۳ می‌رسیدند.
+         */
+        if (
+            ! $user->hasPermission(
+                WorkflowStepClaimService::APPROVAL_PERMISSION
+            )
+        ) {
+            $query->whereRaw('1 = 0');
+        }
+
+
+        /*
         |--------------------------------------------------------------------------
         | Tenant
         |--------------------------------------------------------------------------
@@ -1253,6 +1266,18 @@ final class MyApprovalController extends Controller
         ?Employee $employee,
         WorkflowInstanceStep $step
     ): void {
+
+        if (
+            ! $user->hasPermission(
+                WorkflowStepClaimService::APPROVAL_PERMISSION
+            )
+        ) {
+            abort(
+                403,
+                'برای اقدام روی تأییدها به مجوز تأیید (approvals.act) نیاز است.'
+            );
+        }
+
 
         $step->loadMissing(
             'instance'

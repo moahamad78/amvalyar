@@ -162,6 +162,14 @@ final class TaskCenterService
         User $user,
         ?Employee $employee
     ): Collection {
+        if (
+            ! $user->hasPermission(
+                WorkflowStepClaimService::APPROVAL_PERMISSION
+            )
+        ) {
+            return collect();
+        }
+
         return WorkflowInstanceStep::query()
             ->where(
                 'status',
@@ -250,6 +258,14 @@ final class TaskCenterService
         User $user,
         ?Employee $employee
     ): Collection {
+        if (
+            ! $user->hasPermission(
+                WorkflowStepClaimService::APPROVAL_PERMISSION
+            )
+        ) {
+            return collect();
+        }
+
         return WorkflowInstanceBranch::query()
             ->where(
                 'company_id',

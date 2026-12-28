@@ -16,6 +16,7 @@ use App\Models\WorkflowInstanceStep;
 use App\Services\SpecialistRejectionRecoveryService;
 use App\Services\DeliveryDisputeReplacementReviewService;
 use App\Services\WarehouseSpecialistGateService;
+use App\Services\WorkflowStepClaimService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -51,6 +52,15 @@ final class SpecialistApprovalController extends Controller
                     'status',
                     'pending'
                 );
+
+
+        if (
+            ! $user->hasPermission(
+                WorkflowStepClaimService::APPROVAL_PERMISSION
+            )
+        ) {
+            $query->whereRaw('1 = 0');
+        }
 
 
         if (
@@ -537,6 +547,18 @@ final class SpecialistApprovalController extends Controller
         ?Employee $employee,
         WorkflowInstanceBranch $branch
     ): void {
+
+        if (
+            ! $user->hasPermission(
+                WorkflowStepClaimService::APPROVAL_PERMISSION
+            )
+        ) {
+            abort(
+                403,
+                'برای اقدام روی تأییدها به مجوز تأیید (approvals.act) نیاز است.'
+            );
+        }
+
 
         if (
             $branch->status

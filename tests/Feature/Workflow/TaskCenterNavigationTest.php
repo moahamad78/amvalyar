@@ -182,7 +182,11 @@ final class TaskCenterNavigationTest extends TestCase
             'is_active' => true,
         ]);
 
-        $approverRole = $roleBased ? $role : null;
+        /*
+         * The approver is a real user of the company role with approval
+         * permissions; otherwise the cartable and task center reject them.
+         */
+        $approverRole = $role;
         $approver = $this->user($company, $approverRole, 'approver', $suffix);
         $approverEmployee = Employee::withoutGlobalScopes()->create([
             'company_id' => $company->id,

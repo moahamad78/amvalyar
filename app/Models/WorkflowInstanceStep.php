@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Services\WorkflowStepClaimService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -189,7 +190,16 @@ final class WorkflowInstanceStep extends Model
         User $user
     ): Builder {
 
-        if ($user->role_id === null) {
+        if (
+            $user->role_id === null
+            || ! $user->hasPermission(
+                WorkflowStepClaimService::APPROVAL_PERMISSION
+            )
+        ) {
+            /*
+             * عضویت در نقش بدون مجوز تأیید یعنی کاربر نمی‌تواند این مرحله را
+             * اقدام کند؛ نمایش آن در کارتابل و شمارنده‌ها فقط ۴۰۳ می‌دهد.
+             */
             return $query->whereRaw('1 = 0');
         }
 

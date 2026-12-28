@@ -713,6 +713,14 @@ $this->push(
         ?Employee $employee
     ) {
 
+        if (
+            ! $user->hasPermission(
+                WorkflowStepClaimService::APPROVAL_PERMISSION
+            )
+        ) {
+            return WorkflowInstanceStep::query()->whereRaw('1 = 0');
+        }
+
         return WorkflowInstanceStep::query()
             ->where(
                 function ($query) use (
@@ -751,6 +759,14 @@ $this->push(
         User $user,
         ?Employee $employee
     ) {
+
+        if (
+            ! $user->hasPermission(
+                WorkflowStepClaimService::APPROVAL_PERMISSION
+            )
+        ) {
+            return WorkflowInstanceBranch::query()->whereRaw('1 = 0');
+        }
 
         return WorkflowInstanceBranch::query()
             ->where(

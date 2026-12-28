@@ -53,6 +53,44 @@ final class WorkflowRoleQueueTest extends TestCase
     }
 
 
+    public function test_role_user_without_approval_permission_cannot_see_or_act_the_step(): void
+    {
+        [$workflow, $requester, $requesterEmployee, $first] = $this->fixture('role_queue');
+
+        $instance = $this->start($workflow, $requester, $requesterEmployee);
+        $step = $instance->steps->firstOrFail();
+
+        $actPermissionId = Permission::query()
+            ->where('name', 'approvals.act')
+            ->value('id');
+
+        Role::withoutGlobalScopes()
+            ->findOrFail($first->role_id)
+            ->permissions()
+            ->detach($actPermissionId);
+
+        $this->actingAs($first->fresh())
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->get(route('approvals.index'))
+            ->assertOk()
+            ->assertDontSee($workflow->name);
+
+        $this->actingAs($first->fresh())
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->get(route('approvals.show', $step))
+            ->assertForbidden();
+
+        $this->actingAs($first->fresh())
+            ->withoutMiddleware(EnsureActiveLoginSession::class)
+            ->post(route('approvals.act', $step), ['action' => 'approve'])
+            ->assertForbidden();
+
+        $step->refresh();
+
+        self::assertSame('pending', $step->status);
+    }
+
+
     public function test_both_role_holders_see_the_queued_step_and_only_one_can_take_it(): void
     {
         [$workflow, $requester, $requesterEmployee, $first, $second] = $this->fixture('role_queue');
