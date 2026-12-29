@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\AssetCustodyService;
 use App\Services\AssetOperationConflictService;
 use App\Services\AuditLogService;
+use App\Services\RoleAccessService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -36,6 +37,9 @@ final class OrganizationalAssetController extends Controller
             'location_id' => ['nullable', 'integer'],
         ]);
 
+        $organizationScope = app(RoleAccessService::class)
+            ->organizationScope($user);
+
         $assets = Asset::query()
             ->where('custody_type', AssetCustodyService::TYPE_ORGANIZATION)
             ->with(['custodyDepartment', 'currentSite', 'currentLocation'])
@@ -48,14 +52,22 @@ final class OrganizationalAssetController extends Controller
                         ->orWhereLike('inventory_code', $term);
                 });
             })
-            ->when($filters['department_id'] ?? null, function (Builder $query, $id): void {
+            ->when($filters['department_id'] ?? null, function (Builder $query, $id) use ($organizationScope): void {
                 $id = (int) $id;
-                abort_unless(Department::query()->whereKey($id)->exists(), 404);
+                $departmentQuery = Department::query()->whereKey($id);
+                if ($organizationScope !== null) {
+                    $departmentQuery->whereIn('id', $organizationScope['department_ids']);
+                }
+                abort_unless($departmentQuery->exists(), 404);
                 $query->where('custody_department_id', $id);
             })
-            ->when($filters['site_id'] ?? null, function (Builder $query, $id): void {
+            ->when($filters['site_id'] ?? null, function (Builder $query, $id) use ($organizationScope): void {
                 $id = (int) $id;
-                abort_unless(Site::query()->whereKey($id)->exists(), 404);
+                $siteQuery = Site::query()->whereKey($id);
+                if ($organizationScope !== null) {
+                    $siteQuery->whereIn('id', $organizationScope['site_ids']);
+                }
+                abort_unless($siteQuery->exists(), 404);
                 $query->where('current_site_id', $id);
             })
             ->when($filters['location_id'] ?? null, function (Builder $query, $id): void {
@@ -65,9 +77,21 @@ final class OrganizationalAssetController extends Controller
             })
             ->orderBy('title')->paginate(25)->withQueryString();
 
-        $departments = Department::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']);
-        $sites = Site::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']);
-        $locations = Location::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']);
+        $departmentsQuery = Department::query()->where('is_active', true)->orderBy('name');
+        $sitesQuery = Site::query()->where('is_active', true)->orderBy('name');
+        $locationsQuery = Location::query()->where('is_active', true)->orderBy('name');
+        if ($organizationScope !== null) {
+            $departmentsQuery->whereIn('id', $organizationScope['department_ids']);
+            $sitesQuery->whereIn('id', $organizationScope['site_ids']);
+            if ($organizationScope['site_ids'] === []) {
+                $locationsQuery->whereRaw('1 = 0');
+            } else {
+                $locationsQuery->whereIn('site_id', $organizationScope['site_ids']);
+            }
+        }
+        $departments = $departmentsQuery->get(['id', 'name']);
+        $sites = $sitesQuery->get(['id', 'name']);
+        $locations = $locationsQuery->get(['id', 'name']);
 
         return view(
             'organizational_assets.index',

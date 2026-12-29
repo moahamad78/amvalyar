@@ -143,4 +143,49 @@ final class RoleVisibilityTest extends TestCase
         $user->unsetRelation('role');
         $this->assertSame('company', $access->scope($user));
     }
+
+    public function test_unit_manager_asset_filters_are_limited_to_own_org_chart(): void
+    {
+        $key = Str::random(10);
+        $company = Company::create(['name' => $key, 'code' => $key, 'status' => 'active', 'plan' => 'professional', 'max_users' => 100, 'max_assets' => 100]);
+        $role = Role::create(['company_id' => $company->id, 'name' => 'unit_manager', 'display_name' => 'مدیر واحد', 'is_active' => true]);
+        $permission = Permission::firstOrCreate(['name' => 'assets.view'], ['display_name' => 'مشاهده', 'is_active' => true]);
+        $role->permissions()->sync([$permission->id]);
+        $user = User::create(['company_id' => $company->id, 'role_id' => $role->id, 'name' => $key, 'username' => $key, 'email' => $key.'@example.test', 'password' => 'test-password', 'is_active' => true]);
+
+        $parentDepartment = Department::create(['company_id' => $company->id, 'name' => $key.' parent', 'code' => $key.'p', 'is_active' => true]);
+        $childDepartment = Department::create(['company_id' => $company->id, 'parent_id' => $parentDepartment->id, 'name' => $key.' child', 'code' => $key.'c', 'is_active' => true]);
+        $otherDepartment = Department::create(['company_id' => $company->id, 'name' => $key.' other', 'code' => $key.'o', 'is_active' => true]);
+        $ownSite = \App\Models\Site::create(['company_id' => $company->id, 'name' => $key.' site a', 'code' => $key.'a', 'is_active' => true]);
+        $otherSite = \App\Models\Site::create(['company_id' => $company->id, 'name' => $key.' site b', 'code' => $key.'b', 'is_active' => true]);
+
+        $manager = Employee::create(['company_id' => $company->id, 'user_id' => $user->id, 'department_id' => $parentDepartment->id, 'site_id' => $ownSite->id, 'personnel_code' => $key.'1', 'first_name' => 'Unit', 'last_name' => 'Manager', 'display_name' => 'OwnManager', 'is_active' => true]);
+        $subordinate = Employee::create(['company_id' => $company->id, 'department_id' => $childDepartment->id, 'site_id' => $ownSite->id, 'manager_employee_id' => $manager->id, 'personnel_code' => $key.'2', 'first_name' => 'Sub', 'last_name' => 'Ordinate', 'display_name' => 'OwnSubordinate', 'is_active' => true]);
+        $outsider = Employee::create(['company_id' => $company->id, 'department_id' => $otherDepartment->id, 'site_id' => $otherSite->id, 'personnel_code' => $key.'3', 'first_name' => 'Out', 'last_name' => 'Sider', 'display_name' => 'OtherEmployee', 'is_active' => true]);
+
+        $category = AssetCategory::create(['name' => $key, 'code' => $key, 'is_active' => true]);
+        $ownDeptAsset = Asset::create(['company_id' => $company->id, 'asset_category_id' => $category->id, 'title' => 'OwnDeptAsset', 'inventory_code' => 'od-'.$key, 'status' => 'assigned', 'custody_type' => 'organization', 'custody_department_id' => $childDepartment->id, 'current_site_id' => $ownSite->id]);
+        $ownSiteAsset = Asset::create(['company_id' => $company->id, 'asset_category_id' => $category->id, 'title' => 'OwnSiteAsset', 'inventory_code' => 'os-'.$key, 'status' => 'warehouse', 'current_site_id' => $ownSite->id]);
+        $otherAsset = Asset::create(['company_id' => $company->id, 'asset_category_id' => $category->id, 'title' => 'OtherDeptAsset', 'inventory_code' => 'ot-'.$key, 'status' => 'assigned', 'custody_type' => 'organization', 'custody_department_id' => $otherDepartment->id, 'current_site_id' => $otherSite->id]);
+
+        $this->actingAs($user)->withoutMiddleware(EnsureActiveLoginSession::class);
+
+        $response = $this->get(route('assets.index'))->assertOk();
+        $response->assertSee('OwnDeptAsset')->assertSee('OwnSiteAsset')
+            ->assertDontSee('OtherDeptAsset')
+            ->assertSee('OwnManager')->assertSee('OwnSubordinate')
+            ->assertDontSee('OtherEmployee')
+            ->assertSee($parentDepartment->name)->assertSee($childDepartment->name)
+            ->assertDontSee($otherDepartment->name)
+            ->assertSee($ownSite->name)->assertDontSee($otherSite->name);
+
+        $response->assertViewHas('employees', fn ($employees): bool => ! $employees->contains('id', $outsider->id) && $employees->contains('id', $subordinate->id));
+        $response->assertViewHas('departments', fn ($departments): bool => ! $departments->contains('id', $otherDepartment->id) && $departments->contains('id', $childDepartment->id));
+        $response->assertViewHas('sites', fn ($sites): bool => ! $sites->contains('id', $otherSite->id) && $sites->contains('id', $ownSite->id));
+
+        $this->get(route('assets.index', ['employee_id' => $subordinate->id]))->assertOk();
+        $this->get(route('assets.index', ['employee_id' => $outsider->id]))->assertNotFound();
+        $this->get(route('assets.index', ['department_id' => $otherDepartment->id]))->assertNotFound();
+        $this->get(route('assets.index', ['site_id' => $otherSite->id]))->assertNotFound();
+    }
 }

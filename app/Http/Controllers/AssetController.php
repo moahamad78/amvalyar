@@ -42,6 +42,9 @@ final class AssetController extends Controller
             'site_id' => ['nullable', 'integer'],
         ]);
 
+        $organizationScope = app(RoleAccessService::class)
+            ->organizationScope($request->user());
+
         $assets = Asset::query()
             ->with(['category', 'assetType', 'custodyEmployee', 'custodyDepartment', 'currentSite', 'primaryPhoto'])
             ->when($filters['q'] ?? null, function ($query, string $q): void {
@@ -54,32 +57,50 @@ final class AssetController extends Controller
                         ->orWhereLike('serial_number', $term);
                 });
             })
-            ->when($filters['employee_id'] ?? null, function ($query, $employeeId): void {
+            ->when($filters['employee_id'] ?? null, function ($query, $employeeId) use ($organizationScope): void {
                 $employeeId = (int) $employeeId;
-                abort_unless(Employee::query()->whereKey($employeeId)->exists(), 404);
+                $employeeQuery = Employee::query()->whereKey($employeeId);
+                if ($organizationScope !== null) {
+                    $employeeQuery->whereIn('id', $organizationScope['employee_ids']);
+                }
+                abort_unless($employeeQuery->exists(), 404);
                 $query->where('custody_employee_id', $employeeId);
             })
             ->when($filters['custody_type'] ?? null, fn ($query, string $type) => $query->where('custody_type', $type))
             ->when($filters['status'] ?? null, fn ($query, string $status) => $query->where('status', $status))
-            ->when($filters['department_id'] ?? null, function ($query, $departmentId): void {
+            ->when($filters['department_id'] ?? null, function ($query, $departmentId) use ($organizationScope): void {
                 $departmentId = (int) $departmentId;
-                abort_unless(Department::query()->whereKey($departmentId)->exists(), 404);
+                $departmentQuery = Department::query()->whereKey($departmentId);
+                if ($organizationScope !== null) {
+                    $departmentQuery->whereIn('id', $organizationScope['department_ids']);
+                }
+                abort_unless($departmentQuery->exists(), 404);
                 $query->where('custody_department_id', $departmentId);
             })
-            ->when($filters['site_id'] ?? null, function ($query, $siteId): void {
+            ->when($filters['site_id'] ?? null, function ($query, $siteId) use ($organizationScope): void {
                 $siteId = (int) $siteId;
-                abort_unless(Site::query()->whereKey($siteId)->exists(), 404);
+                $siteQuery = Site::query()->whereKey($siteId);
+                if ($organizationScope !== null) {
+                    $siteQuery->whereIn('id', $organizationScope['site_ids']);
+                }
+                abort_unless($siteQuery->exists(), 404);
                 $query->where('current_site_id', $siteId);
             })
             ->latest()
             ->paginate(25)
             ->withQueryString();
 
-        $employees = Employee::query()->where('is_active', true)
-            ->when(app(RoleAccessService::class)->scope($request->user()) === 'self', fn ($q) => $q->where('user_id', $request->user()->id))
-            ->orderBy('display_name')->get(['id', 'display_name', 'personnel_code']);
-        $departments = Department::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']);
-        $sites = Site::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']);
+        $employeesQuery = Employee::query()->where('is_active', true)->orderBy('display_name');
+        $departmentsQuery = Department::query()->where('is_active', true)->orderBy('name');
+        $sitesQuery = Site::query()->where('is_active', true)->orderBy('name');
+        if ($organizationScope !== null) {
+            $employeesQuery->whereIn('id', $organizationScope['employee_ids']);
+            $departmentsQuery->whereIn('id', $organizationScope['department_ids']);
+            $sitesQuery->whereIn('id', $organizationScope['site_ids']);
+        }
+        $employees = $employeesQuery->get(['id', 'display_name', 'personnel_code']);
+        $departments = $departmentsQuery->get(['id', 'name']);
+        $sites = $sitesQuery->get(['id', 'name']);
 
         return view(
             'assets.index',
