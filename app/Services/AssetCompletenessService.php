@@ -455,7 +455,7 @@ final class AssetCompletenessService
                 SELECT 1
                 FROM asset_attribute_definitions AS d
                 WHERE d.asset_type_id = assets.asset_type_id
-                  AND d.is_active = 1
+                  AND d.is_active = TRUE
                   AND d.required_stage IN ({$stageList})
                   AND NOT EXISTS (
                       SELECT 1
