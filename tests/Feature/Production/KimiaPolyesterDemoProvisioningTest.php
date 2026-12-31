@@ -51,6 +51,10 @@ final class KimiaPolyesterDemoProvisioningTest extends TestCase
                 'is_active' => true,
             ]);
         }
+        $engineeringHeadUser = User::withoutGlobalScopes()->where('username', 'kimia.engineering.head')->sole();
+        $engineeringDepartment = DB::table('departments')->where('company_id', $company->id)->where('code', 'ENGINEERING')->sole();
+        $engineeringHeadEmployee = DB::table('employees')->where('company_id', $company->id)->where('user_id', $engineeringHeadUser->id)->sole();
+        $this->assertSame((int) $engineeringDepartment->id, (int) $engineeringHeadEmployee->department_id);
         $assets = DB::table('assets')->where('company_id', $company->id);
         $this->assertSame(1100, (clone $assets)->count());
         $this->assertSame(1000, (clone $assets)->where('custody_type', 'employee')->count());
@@ -94,6 +98,23 @@ final class KimiaPolyesterDemoProvisioningTest extends TestCase
         $this->assertNotNull($warehouseOrder);
         $this->assertNotNull($assetManagerOrder);
         $this->assertLessThan((int) $assetManagerOrder, (int) $warehouseOrder);
+    }
+
+    public function test_restarting_moves_role_accounts_to_their_matching_units(): void
+    {
+        $this->artisan('demo:provision-kimia', ['--password' => 'demo-password-strong'])->assertSuccessful();
+        $company = Company::query()->where('code', 'KIMIA-DEMO')->sole();
+        $engineeringHeadUser = User::withoutGlobalScopes()->where('username', 'kimia.engineering.head')->sole();
+        $wrongDepartment = DB::table('departments')->where('company_id', $company->id)->where('code', 'PRODUCTION-PLAN')->sole();
+        $employeeId = DB::table('employees')->where('company_id', $company->id)->where('user_id', $engineeringHeadUser->id)->value('id');
+        DB::table('employees')->where('id', $employeeId)->update(['department_id' => $wrongDepartment->id]);
+        DB::table('assets')->where('company_id', $company->id)->where('custody_employee_id', $employeeId)->update(['custody_department_id' => $wrongDepartment->id]);
+
+        $this->artisan('demo:provision-kimia')->assertSuccessful();
+
+        $engineeringDepartment = DB::table('departments')->where('company_id', $company->id)->where('code', 'ENGINEERING')->sole();
+        $this->assertSame((int) $engineeringDepartment->id, (int) DB::table('employees')->where('id', $employeeId)->value('department_id'));
+        $this->assertSame(0, DB::table('assets')->where('company_id', $company->id)->where('custody_employee_id', $employeeId)->where('custody_department_id', '!=', $engineeringDepartment->id)->count());
     }
 
     public function test_restarting_preserves_demo_edits_and_does_not_require_password_again(): void

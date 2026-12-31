@@ -41,6 +41,33 @@ final class KimiaPolyesterDemoProvisioner
         'stocktakes.view', 'stocktakes.create', 'stocktakes.start', 'stocktakes.count',
     ];
 
+    /**
+     * Demo role accounts belong to the unit that matches their role, so their
+     * organizational chart scope is the right part of the company.
+     */
+    private const ROLE_DEPARTMENTS = [
+        'company_admin' => 'MANAGEMENT',
+        'ceo' => 'MANAGEMENT',
+        'chief_asset_keeper' => 'FINANCE',
+        'finance_manager' => 'FINANCE',
+        'accounting_head' => 'FINANCE',
+        'asset_manager' => 'FINANCE',
+        'inspection_head' => 'INSPECTION',
+        'engineering_head' => 'ENGINEERING',
+        'hr_manager' => 'HR',
+        'systems_manager' => 'SYSTEMS',
+        'production_planning_head' => 'PRODUCTION-PLAN',
+        'production_head' => 'PRODUCTION',
+        'unit_manager' => 'PRODUCTION',
+        'employee' => 'PRODUCTION',
+        'qc_rnd_head' => 'QC-RND',
+        'administrative_head' => 'ADMIN',
+        'factory_manager' => 'FACTORY',
+        'commercial_manager' => 'COMMERCIAL',
+        'warehouse_supervisor' => 'WAREHOUSE',
+        'warehouse_manager' => 'WAREHOUSE',
+    ];
+
     private const ASSET_MANAGER_PERMISSIONS = [
         'assets.view', 'assets.view_all', 'assets.create', 'assets.edit',
         'assets.transfer', 'assets.delivery', 'assets.return', 'assets.delete',
@@ -64,6 +91,7 @@ final class KimiaPolyesterDemoProvisioner
                 $this->reconcileFinancialControls($existing);
                 $this->reconcileWarehousePermissions($existing);
                 $accountsWithoutPassword = $this->ensureOperationalRoles($existing, $password);
+                $this->reconcileRoleDepartments($existing);
                 $this->warehouseAccesses($existing);
                 $this->ensureRepairWorkflow($existing);
 
@@ -518,9 +546,12 @@ final class KimiaPolyesterDemoProvisioner
         $result = [];
 
         for ($i = 1; $i <= 50; $i++) {
-            $departmentKey = $departmentKeys[($i - 1) % count($departmentKeys)];
-            $siteKey = $siteKeys[($i - 1) % count($siteKeys)];
             $roleKey = $roleKeys[$i - 1] ?? null;
+            $mappedDepartment = $roleKey !== null ? (self::ROLE_DEPARTMENTS[$roleKey] ?? null) : null;
+            $departmentKey = ($mappedDepartment !== null && isset($departments[$mappedDepartment]))
+                ? $mappedDepartment
+                : $departmentKeys[($i - 1) % count($departmentKeys)];
+            $siteKey = $siteKeys[($i - 1) % count($siteKeys)];
             $employee = Employee::withoutGlobalScopes()->updateOrCreate(
                 ['company_id' => $company->id, 'personnel_code' => sprintf('KPD-%04d', $i)],
                 [
@@ -552,6 +583,72 @@ final class KimiaPolyesterDemoProvisioner
         }
 
         return $result;
+    }
+
+    /**
+     * Older demo tenants assigned role accounts round-robin to units. Move each
+     * demo role account back to its matching unit and rebuild the manager
+     * chain of the demo employees.
+     */
+    private function reconcileRoleDepartments(Company $company): void
+    {
+        $departments = Department::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->pluck('id', 'code');
+
+        $roleNames = Role::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->pluck('name', 'id');
+
+        $users = User::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->where('username', 'like', 'kimia.%')
+            ->get(['id', 'role_id']);
+
+        $moved = [];
+        foreach ($users as $user) {
+            $departmentCode = self::ROLE_DEPARTMENTS[$roleNames[$user->role_id] ?? ''] ?? null;
+            $departmentId = $departmentCode !== null ? ($departments[$departmentCode] ?? null) : null;
+            if ($departmentId === null) {
+                continue;
+            }
+            $employee = Employee::withoutGlobalScopes()
+                ->where('company_id', $company->id)
+                ->where('user_id', $user->id)
+                ->first(['id', 'department_id']);
+            if ($employee === null || (int) $employee->department_id === (int) $departmentId) {
+                continue;
+            }
+            DB::table('employees')->where('id', $employee->id)->update(['department_id' => $departmentId]);
+            $moved[$employee->id] = (int) $departmentId;
+        }
+
+        if ($moved === []) {
+            return;
+        }
+
+        foreach ($moved as $employeeId => $departmentId) {
+            DB::table('assets')
+                ->where('company_id', $company->id)
+                ->where('custody_employee_id', $employeeId)
+                ->update(['custody_department_id' => $departmentId]);
+        }
+
+        $employees = Employee::withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->orderBy('personnel_code')
+            ->get(['id', 'department_id', 'manager_employee_id']);
+
+        foreach ($employees as $employee) {
+            $manager = $employees->first(
+                fn (Employee $candidate): bool => $candidate->department_id === $employee->department_id
+                    && $candidate->id !== $employee->id
+            );
+            $managerId = $manager?->id;
+            if ((int) $managerId !== (int) $employee->manager_employee_id) {
+                DB::table('employees')->where('id', $employee->id)->update(['manager_employee_id' => $managerId]);
+            }
+        }
     }
 
     private function types(Company $company, array $categories): array
