@@ -29,6 +29,7 @@
         'asset-manager-requests.index' => 'person-check',
         'assets.index' => 'box-seam',
         'assets.financial.index' => 'cash-coin',
+        'assets.depreciation.index' => 'calculator',
         'warehouse-inventory.index' => 'boxes',
         'warehouse-accesses.index' => 'key',
         'asset-scanner.index' => 'upc-scan',

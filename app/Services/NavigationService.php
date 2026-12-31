@@ -242,6 +242,17 @@ $this->push(
             );
         }
 
+        if ($roleAccess->financial($user)) {
+            $this->push(
+                $assets,
+                $user,
+                'استهلاک اموال',
+                'assets.depreciation.index',
+                'assets.depreciation.*',
+                'assets.financial'
+            );
+        }
+
         $this->push(
             $assets,
             $user,

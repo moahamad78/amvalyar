@@ -38,6 +38,9 @@ final class AssetFinancialImportService
         'purchase_price' => 'بهای تحصیل (ریال)',
         'supplier_name' => 'تأمین‌کننده',
         'acquisition_document_number' => 'شماره سند تحصیل',
+        'useful_life_years' => 'عمر مفید (سال)',
+        'salvage_value' => 'ارزش اسقاط (ریال)',
+        'depreciation_start_date' => 'تاریخ شروع استهلاک',
     ];
 
     private const HEADER_ALIASES = [
@@ -58,6 +61,14 @@ final class AssetFinancialImportService
         'شماره سند تحصیل' => 'acquisition_document_number',
         'شماره سند' => 'acquisition_document_number',
         'شماره فاکتور' => 'acquisition_document_number',
+        'عمر مفید (سال)' => 'useful_life_years',
+        'عمر مفید' => 'useful_life_years',
+        'سال عمر مفید' => 'useful_life_years',
+        'ارزش اسقاط (ریال)' => 'salvage_value',
+        'ارزش اسقاط' => 'salvage_value',
+        'ارزش باقیمانده' => 'salvage_value',
+        'تاریخ شروع استهلاک' => 'depreciation_start_date',
+        'شروع استهلاک' => 'depreciation_start_date',
     ];
 
     public function template(): Spreadsheet
@@ -75,11 +86,12 @@ final class AssetFinancialImportService
             $column++;
         }
 
-        $sheet->getStyle('A1:F1')->getFont()->setBold(true);
-        $sheet->getStyle('A1:F1')->getFill()
+        $lastColumn = Coordinate::stringFromColumnIndex(count(self::HEADERS));
+        $sheet->getStyle('A1:'.$lastColumn.'1')->getFont()->setBold(true);
+        $sheet->getStyle('A1:'.$lastColumn.'1')->getFill()
             ->setFillType(Fill::FILL_SOLID)
             ->getStartColor()->setARGB('FFE5EDF7');
-        $sheet->getStyle('A1:F1')->getAlignment()
+        $sheet->getStyle('A1:'.$lastColumn.'1')->getAlignment()
             ->setHorizontal(Alignment::HORIZONTAL_CENTER);
         $sheet->freezePane('A2');
 
@@ -91,8 +103,10 @@ final class AssetFinancialImportService
             '۳) تاریخ را شمسی و به شکل 1405/05/16 بنویسید.',
             '۴) بهای تحصیل را به ریال و بدون واحد بنویسید.',
             '۵) اگر بهای تحصیل بیشتر از صفر باشد، تاریخ تحصیل و شماره سند تحصیل باید در همان دارایی موجود باشد.',
-            '۶) حداکثر '.self::MAX_ROWS.' ردیف در هر فایل مجاز است.',
-            '۷) اگر یک ردیف خطا داشته باشد، هیچ ردیفی ذخیره نمی‌شود.',
+            '۶) عمر مفید را به سال (عدد صحیح ۱ تا ۱۰۰) و ارزش اسقاط را به ریال بنویسید.',
+            '۷) تاریخ شروع استهلاک اختیاری است؛ اگر خالی باشد، تاریخ اولین تحویل دارایی به شخص مبنا قرار می‌گیرد.',
+            '۸) حداکثر '.self::MAX_ROWS.' ردیف در هر فایل مجاز است.',
+            '۹) اگر یک ردیف خطا داشته باشد، هیچ ردیفی ذخیره نمی‌شود.',
         ];
         foreach ($lines as $index => $line) {
             $help->setCellValue('A'.($index + 1), $line);
@@ -147,6 +161,9 @@ final class AssetFinancialImportService
                 'purchase_price',
                 'supplier_name',
                 'acquisition_document_number',
+                'useful_life_years',
+                'salvage_value',
+                'depreciation_start_date',
             ]);
 
             if (! $user->isSuperAdmin()) {
@@ -242,6 +259,9 @@ final class AssetFinancialImportService
                 $existingPrice = 0.0;
                 $existingDoc = '';
                 $existingSupplier = '';
+                $existingLife = null;
+                $existingSalvage = 0.0;
+                $existingStart = '';
 
                 if ($asset !== null) {
                     $rawDate = $asset->getRawOriginal('purchase_date');
@@ -255,6 +275,17 @@ final class AssetFinancialImportService
                     $existingPrice = (float) ($asset->getRawOriginal('purchase_price') ?? 0);
                     $existingDoc = trim((string) ($asset->getRawOriginal('acquisition_document_number') ?? ''));
                     $existingSupplier = trim((string) ($asset->getRawOriginal('supplier_name') ?? ''));
+                    $lifeRaw = $asset->getRawOriginal('useful_life_years');
+                    $existingLife = $lifeRaw !== null && (int) $lifeRaw > 0 ? (int) $lifeRaw : null;
+                    $existingSalvage = (float) ($asset->getRawOriginal('salvage_value') ?? 0);
+                    $rawStart = $asset->getRawOriginal('depreciation_start_date');
+                    if ($rawStart !== null && trim((string) $rawStart) !== '') {
+                        try {
+                            $existingStart = Carbon::parse((string) $rawStart)->format('Y-m-d');
+                        } catch (Throwable) {
+                            $existingStart = '';
+                        }
+                    }
                 }
 
                 $newDate = $existingDate;
@@ -306,6 +337,51 @@ final class AssetFinancialImportService
                     }
                 }
 
+                $newLife = $existingLife;
+                $lifeProvided = false;
+                if ($values['useful_life_years'] !== '') {
+                    $normalizedLife = trim(JalaliDate::englishDigits($values['useful_life_years']));
+                    if (preg_match('/^\d+$/', $normalizedLife) !== 1
+                        || (int) $normalizedLife < 1
+                        || (int) $normalizedLife > 100) {
+                        $rowErrors[] = 'عمر مفید باید عدد صحیح بین ۱ تا ۱۰۰ سال باشد.';
+                    } else {
+                        $newLife = (int) $normalizedLife;
+                        $lifeProvided = true;
+                    }
+                }
+
+                $newSalvage = $existingSalvage;
+                $salvageProvided = false;
+                if ($values['salvage_value'] !== '') {
+                    $normalizedSalvage = $this->normalizeNumber($values['salvage_value']);
+                    if ($normalizedSalvage === null) {
+                        $rowErrors[] = 'ارزش اسقاط باید عدد بزرگ‌تر یا مساوی صفر باشد.';
+                    } else {
+                        $newSalvage = $normalizedSalvage;
+                        $salvageProvided = true;
+                    }
+                }
+
+                $newStart = $existingStart;
+                $startProvided = false;
+                if ($values['depreciation_start_date'] !== '') {
+                    try {
+                        $convertedStart = JalaliDate::toGregorianDate($values['depreciation_start_date']);
+                        if ($convertedStart === null) {
+                            throw new RuntimeException('empty start date');
+                        }
+                        $newStart = $convertedStart;
+                        $startProvided = true;
+                    } catch (Throwable) {
+                        $rowErrors[] = 'تاریخ شروع استهلاک معتبر نیست. نمونه صحیح: 1405/05/16';
+                    }
+                }
+
+                if ($asset !== null && $rowErrors === [] && $newSalvage > $newPrice) {
+                    $rowErrors[] = 'ارزش اسقاط نمی‌تواند بیشتر از بهای تحصیل باشد.';
+                }
+
                 if ($asset !== null && $rowErrors === [] && $newPrice > 0) {
                     if ($newDate === '') {
                         $rowErrors[] = 'برای دارایی دارای مبلغ، تاریخ تحصیل الزامی است.';
@@ -329,6 +405,15 @@ final class AssetFinancialImportService
                     if ($supplierProvided && $newSupplier !== $existingSupplier) {
                         $changes[] = 'تأمین‌کننده';
                     }
+                    if ($lifeProvided && $newLife !== $existingLife) {
+                        $changes[] = 'عمر مفید';
+                    }
+                    if ($salvageProvided && abs($newSalvage - $existingSalvage) > 0.00001) {
+                        $changes[] = 'ارزش اسقاط';
+                    }
+                    if ($startProvided && $newStart !== $existingStart) {
+                        $changes[] = 'تاریخ شروع استهلاک';
+                    }
                 }
 
                 $validRow = $rowErrors === [];
@@ -347,6 +432,15 @@ final class AssetFinancialImportService
                         }
                         if (in_array('تأمین‌کننده', $changes, true)) {
                             $updates['supplier_name'] = $newSupplier === '' ? null : $newSupplier;
+                        }
+                        if (in_array('عمر مفید', $changes, true)) {
+                            $updates['useful_life_years'] = $newLife;
+                        }
+                        if (in_array('ارزش اسقاط', $changes, true)) {
+                            $updates['salvage_value'] = $newSalvage;
+                        }
+                        if (in_array('تاریخ شروع استهلاک', $changes, true)) {
+                            $updates['depreciation_start_date'] = $newStart === '' ? null : $newStart;
                         }
 
                         if ($updates !== []) {
@@ -440,6 +534,9 @@ final class AssetFinancialImportService
             'purchase_price' => $asset->getRawOriginal('purchase_price'),
             'supplier_name' => $asset->getRawOriginal('supplier_name'),
             'acquisition_document_number' => $asset->getRawOriginal('acquisition_document_number'),
+            'useful_life_years' => $asset->getRawOriginal('useful_life_years'),
+            'salvage_value' => $asset->getRawOriginal('salvage_value'),
+            'depreciation_start_date' => $asset->getRawOriginal('depreciation_start_date'),
         ];
     }
 

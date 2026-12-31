@@ -111,6 +111,13 @@ class Asset extends Model
         return $user && ! app(RoleAccessService::class)->financial($user) ? null : $value;
     }
 
+    public function getSalvageValueAttribute($value)
+    {
+        $user = auth()->user();
+
+        return $user && ! app(RoleAccessService::class)->financial($user) ? null : $value;
+    }
+
     public function getAcquisitionDocumentNumberAttribute($value)
     {
         $user = auth()->user();
@@ -140,6 +147,9 @@ class Asset extends Model
         'purchase_price',
         'supplier_name',
         'acquisition_document_number',
+        'useful_life_years',
+        'salvage_value',
+        'depreciation_start_date',
         'description',
         'is_active',
         'status',
@@ -186,6 +196,9 @@ class Asset extends Model
             'purchase_date' => 'date',
             'asset_code_issued_at' => 'datetime',
             'purchase_price' => 'decimal:2',
+            'salvage_value' => 'decimal:2',
+            'useful_life_years' => 'integer',
+            'depreciation_start_date' => 'date',
             'is_active' => 'boolean',
         ];
     }

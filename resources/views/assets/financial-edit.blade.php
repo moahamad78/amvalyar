@@ -31,6 +31,28 @@
         </div>
     </div>
 
+    <div class="card mb-3">
+        <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span>
+                <i class="bi bi-graph-down-arrow" aria-hidden="true"></i>
+                خلاصه استهلاک (خط مستقیم)
+            </span>
+            <span class="badge bg-secondary">{{ $depreciation['status_label'] }}</span>
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-3"><div class="asset-fact"><div class="asset-fact-label">تاریخ شروع استهلاک</div><div class="asset-fact-value">{{ $depreciation['start_date'] ? \App\Support\JalaliDate::date($depreciation['start_date']) : '-' }}</div></div></div>
+                <div class="col-md-3"><div class="asset-fact"><div class="asset-fact-label">عمر مفید</div><div class="asset-fact-value">{{ $depreciation['useful_life_years'] ? $depreciation['useful_life_years'].' سال' : '-' }}</div></div></div>
+                <div class="col-md-3"><div class="asset-fact"><div class="asset-fact-label">استهلاک سالانه (ریال)</div><div class="asset-fact-value">{{ number_format($depreciation['annual_depreciation']) }}</div></div></div>
+                <div class="col-md-3"><div class="asset-fact"><div class="asset-fact-label">استهلاک انباشته تا امروز (ریال)</div><div class="asset-fact-value">{{ number_format($depreciation['accumulated_depreciation']) }}</div></div></div>
+                <div class="col-md-3"><div class="asset-fact"><div class="asset-fact-label">ارزش دفتری (ریال)</div><div class="asset-fact-value">{{ number_format($depreciation['book_value']) }}</div></div></div>
+                <div class="col-md-3"><div class="asset-fact"><div class="asset-fact-label">ارزش اسقاط (ریال)</div><div class="asset-fact-value">{{ number_format($depreciation['salvage_value']) }}</div></div></div>
+                <div class="col-md-3"><div class="asset-fact"><div class="asset-fact-label">ماه‌های گذشته</div><div class="asset-fact-value">{{ $depreciation['elapsed_months'] }}</div></div></div>
+                <div class="col-md-3"><div class="asset-fact"><div class="asset-fact-label">ماه‌های باقی‌مانده</div><div class="asset-fact-value">{{ $depreciation['remaining_months'] }}</div></div></div>
+            </div>
+        </div>
+    </div>
+
     <form method="POST" action="{{ route('assets.financial.update', $asset) }}" class="card">
 
         @csrf
@@ -68,6 +90,35 @@
                     <input type="text" name="acquisition_document_number" class="form-control" maxlength="150"
                            value="{{ old('acquisition_document_number', $asset->acquisition_document_number) }}">
                     <div class="form-text">برای مبالغ بیشتر از صفر الزامی است.</div>
+                </div>
+
+                <div class="col-md-4">
+                    <label class="form-label">عمر مفید (سال)</label>
+                    <input type="number" min="1" max="100" step="1" name="useful_life_years" class="form-control" dir="ltr"
+                           value="{{ old('useful_life_years', $asset->getRawOriginal('useful_life_years')) }}">
+                    <div class="form-text">عدد صحیح بین ۱ تا ۱۰۰ سال.</div>
+                </div>
+
+                <div class="col-md-4">
+                    <label class="form-label">ارزش اسقاط (ریال)</label>
+                    <input type="number" step="0.01" min="0" name="salvage_value" class="form-control" dir="ltr"
+                           value="{{ old('salvage_value', (float) ($asset->getRawOriginal('salvage_value') ?? 0)) }}">
+                    <div class="form-text">ارزش باقی‌مانده در پایان عمر مفید؛ نمی‌تواند از بهای تحصیل بیشتر باشد.</div>
+                </div>
+
+                <div class="col-md-4">
+                    <label class="form-label">تاریخ شروع استهلاک (شمسی)</label>
+                    <input type="text" name="depreciation_start_date" class="form-control jalali-date-input" dir="ltr" data-jdp
+                           placeholder="{{ $depreciation['start_date'] ? \App\Support\JalaliDate::input($depreciation['start_date']) : '1405/05/16' }}"
+                           value="{{ old('depreciation_start_date', $asset->getRawOriginal('depreciation_start_date') ? \App\Support\JalaliDate::input($asset->getRawOriginal('depreciation_start_date')) : '') }}">
+                    <div class="form-text">
+                        اختیاری. اگر خالی باشد، تاریخ اولین تحویل به شخص مبنای استهلاک است.
+                        @if($depreciation['start_date'])
+                            (مبنای فعلی: {{ \App\Support\JalaliDate::date($depreciation['start_date']) }} — {{ $depreciation['start_source'] === 'manual' ? 'دستی' : 'اولین تحویل' }})
+                        @else
+                            (هنوز تحویل به شخص ثبت نشده است.)
+                        @endif
+                    </div>
                 </div>
 
                 <div class="col-12">

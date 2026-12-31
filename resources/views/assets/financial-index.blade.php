@@ -16,6 +16,10 @@
         subtitle="تکمیل تاریخ تحصیل، بهای تحصیل، تأمین‌کننده و شماره سند به‌صورت تکی یا گروهی با فایل اکسل"
     >
         <x-slot:actions>
+            <a href="{{ route('assets.depreciation.index') }}" class="btn btn-outline-primary">
+                <i class="bi bi-graph-down-arrow" aria-hidden="true"></i>
+                بخش استهلاک
+            </a>
             <a href="{{ route('assets.index') }}" class="btn btn-outline-secondary">
                 <i class="bi bi-arrow-right" aria-hidden="true"></i>
                 بازگشت به اموال
@@ -75,6 +79,7 @@
             <p class="text-muted small mb-3">
                 ملاک تطبیق هر ردیف با دارایی، «کد اموال» یا «کد انبار» است. اگر هر دو را بنویسید باید به یک دارایی اشاره کنند.
                 فقط سلول‌هایی را پر کنید که می‌خواهید تکمیل یا اصلاح شوند؛ سلول خالی مقدار قبلی را تغییر نمی‌دهد.
+                ستون‌های اضافی قالب: عمر مفید (سال)، ارزش اسقاط (ریال) و تاریخ شروع استهلاک.
             </p>
 
             <form method="POST" action="{{ route('assets.financial.import') }}" enctype="multipart/form-data" class="row g-3 align-items-end">
@@ -205,6 +210,7 @@
                         <th>عنوان</th>
                         <th>تاریخ تحصیل</th>
                         <th>بهای تحصیل (ریال)</th>
+                        <th>عمر مفید (سال)</th>
                         <th>تأمین‌کننده</th>
                         <th>شماره سند</th>
                         <th style="min-width:170px;">وضعیت</th>
@@ -223,6 +229,7 @@
                             <td>{{ $asset->title }}</td>
                             <td>{{ \App\Support\JalaliDate::date($asset->getRawOriginal('purchase_date')) }}</td>
                             <td>{{ $rawPrice > 0 ? number_format($rawPrice) : '-' }}</td>
+                            <td>{{ $asset->getRawOriginal('useful_life_years') ?: '-' }}</td>
                             <td>{{ $asset->getRawOriginal('supplier_name') ?: '-' }}</td>
                             <td>{{ $asset->getRawOriginal('acquisition_document_number') ?: '-' }}</td>
                             <td>
@@ -244,7 +251,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="9" class="text-center text-muted py-5">موردی مطابق فیلتر پیدا نشد.</td>
+                            <td colspan="10" class="text-center text-muted py-5">موردی مطابق فیلتر پیدا نشد.</td>
                         </tr>
                     @endforelse
                     </tbody>

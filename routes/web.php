@@ -9,6 +9,7 @@ use App\Http\Controllers\AssetCodeMasterDataController;
 use App\Http\Controllers\AssetCodeSettingsController;
 use App\Http\Controllers\AssetCompletenessQueueController;
 use App\Http\Controllers\AssetController;
+use App\Http\Controllers\AssetDepreciationController;
 use App\Http\Controllers\AssetFinancialController;
 use App\Http\Controllers\AssetManagerCompletionController;
 use App\Http\Controllers\AssetManagerRequestController;
@@ -364,6 +365,26 @@ Route::get('/inventory-assets/{asset}', [
         'permission:assets.view',
     ])
     ->name('assets.show');
+
+Route::get('/depreciation', [
+    AssetDepreciationController::class,
+    'index',
+])
+    ->middleware([
+        EnsureActiveLoginSession::class,
+        'permission:assets.financial',
+    ])
+    ->name('assets.depreciation.index');
+
+Route::get('/depreciation/export', [
+    AssetDepreciationController::class,
+    'export',
+])
+    ->middleware([
+        EnsureActiveLoginSession::class,
+        'permission:assets.financial',
+    ])
+    ->name('assets.depreciation.export');
 
 Route::get('/financial-control', [
     AssetFinancialController::class,

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Models\Asset;
+use App\Services\AssetDepreciationService;
 use App\Services\AuditLogService;
 use App\Services\BulkImport\AssetFinancialImportService;
 use App\Services\RoleAccessService;
@@ -86,11 +87,19 @@ final class AssetFinancialController extends Controller
         return view('assets.financial-index', $viewData);
     }
 
-    public function edit(Request $request, Asset $asset): View
-    {
+    public function edit(
+        Request $request,
+        Asset $asset,
+        AssetDepreciationService $depreciationService
+    ): View {
         $this->ensureVisible($request, $asset);
 
-        return view('assets.financial-edit', compact('asset'));
+        $depreciation = $depreciationService->calculate(
+            $asset,
+            $depreciationService->firstDeliveryDate($asset)
+        );
+
+        return view('assets.financial-edit', compact('asset', 'depreciation'));
     }
 
     public function update(
@@ -115,8 +124,28 @@ final class AssetFinancialController extends Controller
             'purchase_price' => ['required', 'numeric', 'min:0'],
             'supplier_name' => ['nullable', 'string', 'max:255'],
             'acquisition_document_number' => ['nullable', 'string', 'max:150'],
+            'useful_life_years' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'salvage_value' => ['nullable', 'numeric', 'min:0'],
+            'depreciation_start_date' => [
+                'nullable',
+                'string',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    try {
+                        JalaliDate::toGregorianDate(is_string($value) ? $value : null);
+                    } catch (\Throwable) {
+                        $fail('تاریخ شروع استهلاک معتبر نیست. نمونه صحیح: 1405/05/16');
+                    }
+                },
+            ],
             'change_reason' => ['required', 'string', 'min:5', 'max:1000'],
         ]);
+
+        $salvageValue = (float) ($data['salvage_value'] ?? 0);
+        if ($salvageValue > (float) $data['purchase_price']) {
+            throw ValidationException::withMessages([
+                'salvage_value' => 'ارزش اسقاط نمی‌تواند بیشتر از بهای تحصیل باشد.',
+            ]);
+        }
 
         if ((float) $data['purchase_price'] > 0) {
             if (trim((string) ($data['purchase_date'] ?? '')) === '') {
@@ -136,6 +165,11 @@ final class AssetFinancialController extends Controller
             'purchase_price' => $data['purchase_price'],
             'supplier_name' => $this->nullableString($data['supplier_name'] ?? null),
             'acquisition_document_number' => $this->nullableString($data['acquisition_document_number'] ?? null),
+            'useful_life_years' => isset($data['useful_life_years']) && $data['useful_life_years'] !== ''
+                ? (int) $data['useful_life_years']
+                : null,
+            'salvage_value' => $salvageValue,
+            'depreciation_start_date' => JalaliDate::toGregorianDate($data['depreciation_start_date'] ?? null),
         ];
 
         $changeReason = trim($data['change_reason']);
@@ -277,6 +311,9 @@ final class AssetFinancialController extends Controller
             'purchase_price' => $asset->getRawOriginal('purchase_price'),
             'supplier_name' => $asset->getRawOriginal('supplier_name'),
             'acquisition_document_number' => $asset->getRawOriginal('acquisition_document_number'),
+            'useful_life_years' => $asset->getRawOriginal('useful_life_years'),
+            'salvage_value' => $asset->getRawOriginal('salvage_value'),
+            'depreciation_start_date' => $asset->getRawOriginal('depreciation_start_date'),
         ];
     }
 
