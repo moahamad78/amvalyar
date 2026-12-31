@@ -231,6 +231,17 @@ $this->push(
             'assets.view'
         );
 
+        if ($roleAccess->financialEdit($user)) {
+            $this->push(
+                $assets,
+                $user,
+                'کنترل مالی اموال',
+                'assets.financial.index',
+                'assets.financial.*',
+                'assets.financial_edit'
+            );
+        }
+
         $this->push(
             $assets,
             $user,

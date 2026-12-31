@@ -40,13 +40,6 @@
     >
         <x-slot:actions>
 
-            @if(app(\App\Services\RoleAccessService::class)->financialEdit(auth()->user()))
-                <a href="{{ route('assets.financial.edit', $asset) }}" class="btn btn-outline-success">
-                    <i class="bi bi-cash-coin" aria-hidden="true"></i>
-                    کنترل مالی
-                </a>
-            @endif
-
             @if(
                 auth()->user()->isSuperAdmin()
                 || auth()->user()->hasPermission('assets.edit')
@@ -132,35 +125,6 @@
 
 
     @include('assets.partials.photos', ['asset' => $asset])
-
-
-    @if(auth()->user() && app(\App\Services\RoleAccessService::class)->financial(auth()->user()))
-        <div class="card mb-4">
-
-            <div class="card-header d-flex justify-content-between align-items-center gap-2 flex-wrap">
-                <span>
-                    <i class="bi bi-receipt" aria-hidden="true"></i>
-                    اطلاعات مالی و مستند تحصیل
-                </span>
-
-                @if(app(\App\Services\RoleAccessService::class)->financialEdit(auth()->user()))
-                    <a href="{{ route('assets.financial.edit', $asset) }}" class="btn btn-sm btn-outline-success">
-                        ویرایش کنترل‌شده
-                    </a>
-                @endif
-            </div>
-
-            <div class="card-body">
-                <div class="row g-3">
-                    <div class="col-md-3"><div class="asset-fact"><div class="asset-fact-label">تاریخ تحصیل</div><div class="asset-fact-value">{{ \App\Support\JalaliDate::date($asset->purchase_date) }}</div></div></div>
-                    <div class="col-md-3"><div class="asset-fact"><div class="asset-fact-label">بهای تحصیل (ریال)</div><div class="asset-fact-value">{{ number_format((float) ($asset->purchase_price ?? 0)) }}</div></div></div>
-                    <div class="col-md-3"><div class="asset-fact"><div class="asset-fact-label">تأمین‌کننده</div><div class="asset-fact-value">{{ $asset->supplier_name ?: '-' }}</div></div></div>
-                    <div class="col-md-3"><div class="asset-fact"><div class="asset-fact-label">شماره سند تحصیل</div><div class="asset-fact-value">{{ $asset->acquisition_document_number ?: '-' }}</div></div></div>
-                </div>
-            </div>
-
-        </div>
-    @endif
 
 
     <div class="card mb-4">

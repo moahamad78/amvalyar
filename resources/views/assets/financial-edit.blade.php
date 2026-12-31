@@ -12,9 +12,12 @@
         :subtitle="$asset->title.' ـ '.($asset->asset_code ?: $asset->inventory_code)"
     >
         <x-slot:actions>
-            <a href="{{ route('assets.show', $asset) }}" class="btn btn-outline-secondary">
+            <a href="{{ route('assets.financial.index') }}" class="btn btn-outline-secondary">
                 <i class="bi bi-arrow-right" aria-hidden="true"></i>
-                بازگشت به پرونده دارایی
+                بازگشت به کنترل مالی
+            </a>
+            <a href="{{ route('assets.show', $asset) }}" class="btn btn-outline-secondary">
+                پرونده دارایی
             </a>
         </x-slot:actions>
     </x-page-header>
@@ -81,7 +84,7 @@
             <div class="text-muted small">هر تغییر قابل ردیابی است.</div>
 
             <div class="d-flex gap-2">
-                <a href="{{ route('assets.show', $asset) }}" class="btn btn-outline-secondary">انصراف</a>
+                <a href="{{ route('assets.financial.index') }}" class="btn btn-outline-secondary">انصراف</a>
                 <button class="btn btn-primary" type="submit">
                     <i class="bi bi-check2" aria-hidden="true"></i>
                     ثبت کنترل‌شده اطلاعات مالی

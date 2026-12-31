@@ -365,6 +365,36 @@ Route::get('/inventory-assets/{asset}', [
     ])
     ->name('assets.show');
 
+Route::get('/financial-control', [
+    AssetFinancialController::class,
+    'index',
+])
+    ->middleware([
+        EnsureActiveLoginSession::class,
+        'permission:assets.financial_edit',
+    ])
+    ->name('assets.financial.index');
+
+Route::get('/financial-control/template', [
+    AssetFinancialController::class,
+    'template',
+])
+    ->middleware([
+        EnsureActiveLoginSession::class,
+        'permission:assets.financial_edit',
+    ])
+    ->name('assets.financial.template');
+
+Route::post('/financial-control/import', [
+    AssetFinancialController::class,
+    'import',
+])
+    ->middleware([
+        EnsureActiveLoginSession::class,
+        'permission:assets.financial_edit',
+    ])
+    ->name('assets.financial.import');
+
 Route::get('/inventory-assets/{asset}/financial', [
     AssetFinancialController::class,
     'edit',
