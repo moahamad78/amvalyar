@@ -380,7 +380,7 @@ final class PermissionRegistryService
         'act',
     ];
 
-    public function sync(): array
+    public function sync(bool $grantAdmins = true): array
     {
         $names =
             $this->registeredNames();
@@ -476,27 +476,29 @@ final class PermissionRegistryService
                 )
                 ->all();
 
-        Role::query()
-            ->where(function ($query): void {
-                $query
-                    ->where(function ($system): void {
-                        $system
-                            ->whereNull('company_id')
-                            ->where('is_system', true)
-                            ->where('name', 'admin');
-                    })
-                    ->orWhere('name', 'company_admin');
-            })
-            ->each(
-                function (Role $role) use (
-                    $allPermissionIds
-                ): void {
-                    $role->permissions()
-                        ->syncWithoutDetaching(
-                            $allPermissionIds
-                        );
-                }
-            );
+        if ($grantAdmins) {
+            Role::query()
+                ->where(function ($query): void {
+                    $query
+                        ->where(function ($system): void {
+                            $system
+                                ->whereNull('company_id')
+                                ->where('is_system', true)
+                                ->where('name', 'admin');
+                        })
+                        ->orWhere('name', 'company_admin');
+                })
+                ->each(
+                    function (Role $role) use (
+                        $allPermissionIds
+                    ): void {
+                        $role->permissions()
+                            ->syncWithoutDetaching(
+                                $allPermissionIds
+                            );
+                    }
+                );
+        }
 
         return [
             'registered_names' => count($names),
@@ -588,6 +590,13 @@ final class PermissionRegistryService
      */
     public function expandLegacyPermissions(string $roleName, array $permissionNames): array
     {
+        // A role with no permission at all had no legacy access to translate.
+        // Do not hand it new permissions just because its technical name
+        // matches a known role name from another company.
+        if ($permissionNames === []) {
+            return [];
+        }
+
         $expanded = $permissionNames;
 
         foreach (self::LEGACY_MAP as $new => $legacy) {

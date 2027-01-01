@@ -12,26 +12,48 @@ return new class extends Migration
     /**
      * Add granular permissions for sections that were added after the first
      * access page and give every existing role the same effective access it
-     * had through the legacy permissions.
+     * had through the legacy permissions of its own company.
+     *
+     * Roles are processed company by company, so permissions granted from
+     * legacy mappings never leak to roles of another company. Roles with no
+     * legacy permission, and global admin roles, are not auto-granted.
      */
     public function up(): void
     {
         $registry = app(PermissionRegistryService::class);
-        $registry->sync();
+        // Register the new permission names without the global admin auto-grant.
+        $registry->sync(false);
 
         $permissionIds = Permission::query()
             ->where('is_active', true)
             ->pluck('id', 'name');
 
-        Role::withoutGlobalScopes()->each(function (Role $role) use ($registry, $permissionIds): void {
-            $current = $role->permissions()->pluck('permissions.name')->all();
-            $expanded = $registry->expandLegacyPermissions((string) $role->name, $current);
-            $ids = $permissionIds->only($expanded)->values()->all();
+        Role::withoutGlobalScopes()
+            ->orderBy('company_id')
+            ->get()
+            ->groupBy(fn (Role $role): string => $role->company_id === null ? 'system' : (string) $role->company_id)
+            ->each(function ($companyRoles) use ($registry, $permissionIds): void {
+                // Legacy permissions considered for this company only.
+                $companyPermissions = $companyRoles
+                    ->flatMap(fn (Role $role): array => $role->permissions()->pluck('permissions.name')->all())
+                    ->unique()
+                    ->values()
+                    ->all();
 
-            if ($ids !== []) {
-                $role->permissions()->syncWithoutDetaching($ids);
-            }
-        });
+                foreach ($companyRoles as $role) {
+                    $current = array_values(array_intersect(
+                        $role->permissions()->pluck('permissions.name')->all(),
+                        $companyPermissions
+                    ));
+
+                    $expanded = $registry->expandLegacyPermissions((string) $role->name, $current);
+                    $ids = $permissionIds->only($expanded)->values()->all();
+
+                    if ($ids !== []) {
+                        $role->permissions()->syncWithoutDetaching($ids);
+                    }
+                }
+            });
     }
 
     public function down(): void
