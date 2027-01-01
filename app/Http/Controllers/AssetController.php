@@ -120,6 +120,7 @@ final class AssetController extends Controller
                     'is_active',
                     true
                 )
+                ->orderBy('sort_order')
                 ->orderBy('name')
                 ->get();
 
@@ -172,7 +173,28 @@ final class AssetController extends Controller
         $dynamicValues =
             collect();
 
-        $sites = Site::query()->where('is_active', true)->orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'code']);
+        // Only show warehouses the user may actually receive assets into.
+        // The store method enforces the same rule, so the form never offers
+        // a site that would fail on submit.
+        $sitesQuery = Site::withoutGlobalScopes()
+            ->where('is_active', true);
+
+        if ($request->user()->isSuperAdmin()) {
+            $sites = $sitesQuery
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->get(['id', 'name', 'code']);
+        } else {
+            $allowedSiteIds = app(WarehouseSiteAccessService::class)
+                ->siteIds($request->user(), 'receive');
+
+            $sites = $sitesQuery
+                ->where('company_id', $request->user()->company_id)
+                ->whereIn('id', $allowedSiteIds)
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->get(['id', 'name', 'code']);
+        }
 
         return view(
             'assets.create',
