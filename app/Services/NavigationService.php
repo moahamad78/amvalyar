@@ -36,29 +36,31 @@ final class NavigationService
                 $user
             );
 
-        $groups[] = [
-            'key' =>
-                'my_tasks',
+        if ($user->isSuperAdmin() || $user->hasPermission('task_center.view')) {
+            $groups[] = [
+                'key' =>
+                    'my_tasks',
 
-            'label' =>
-                'کارهای من',
+                'label' =>
+                    'کارهای من',
 
-            'items' => [
-                [
-                    'label' =>
-                        'مشاهده کارهای منتظر اقدام',
+                'items' => [
+                    [
+                        'label' =>
+                            'مشاهده کارهای منتظر اقدام',
 
-                    'route' =>
-                        'task-center.index',
+                        'route' =>
+                            'task-center.index',
 
-                    'active' =>
-                        'task-center.*',
+                        'active' =>
+                            'task-center.*',
 
-                    'badge' =>
-                        $taskCenterCount,
+                        'badge' =>
+                            $taskCenterCount,
+                    ],
                 ],
-            ],
-        ];
+            ];
+        }
 
 
 
@@ -114,9 +116,12 @@ $this->push(
             'warehouse';
 
         if (
-            $user->hasPermission(
-                'approvals.view'
-            )
+            $user->hasAnyPermission([
+                'approvals.view',
+                'specialist_approvals.view',
+                'warehouse_recoveries.view',
+                'final_warehouse_deliveries.view',
+            ])
         ) {
 
             $this->push(
@@ -147,7 +152,7 @@ $this->push(
                     'بررسی تخصصی',
                     'specialist-approvals.index',
                     'specialist-approvals.*',
-                    'approvals.view',
+                    'specialist_approvals.view|approvals.view',
                     $counts['specialist']
                 );
             }
@@ -167,7 +172,7 @@ $this->push(
                     'اصلاح تخصیص انبار',
                     'warehouse-recoveries.index',
                     'warehouse-recoveries.*',
-                    'approvals.view',
+                    'warehouse_recoveries.view|approvals.view',
                     $counts['warehouse_recovery']
                 );
             }
@@ -187,7 +192,7 @@ $this->push(
                     'تحویل نهایی انبار',
                     'final-warehouse-deliveries.index',
                     'final-warehouse-deliveries.*',
-                    'approvals.view',
+                    'final_warehouse_deliveries.view|approvals.view',
                     $counts['final_delivery']
                 );
             }
@@ -195,9 +200,10 @@ $this->push(
 
 
         if (
-            $user->hasPermission(
-                'asset_completeness.view'
-            )
+            $user->hasAnyPermission([
+                'asset_manager_requests.view',
+                'asset_completeness.view',
+            ])
         ) {
 
             $this->push(
@@ -206,7 +212,7 @@ $this->push(
                 'کارتابل جمع‌دار اموال',
                 'asset-manager-requests.index',
                 'asset-manager-requests.*',
-                'asset_completeness.view',
+                'asset_manager_requests.view|asset_completeness.view',
                 $counts['asset_manager']
             );
         }
@@ -286,7 +292,7 @@ $this->push(
             'اموال سازمانی',
             'organizational-assets.index',
             'organizational-assets.*',
-            'assets.view'
+            'organizational_assets.view|assets.view'
         );
         $this->push(
             $assets,
@@ -303,7 +309,7 @@ $this->push(
             'گردش اموال',
             'asset-transactions.index',
             'asset-transactions.*',
-            'assets.view'
+            'asset_transactions.view|assets.view'
         );
 
         $this->push(
@@ -347,14 +353,15 @@ $this->push(
         if (
             $user->isSuperAdmin()
             ||
-            $user->hasPermission('assets.create')
+            $user->hasAnyPermission(['bulk_import.manage', 'initial_setup.manage', 'assets.create'])
         ) {
             $this->push(
                 $assets,
                 $user,
                 'ورود گروهی اطلاعات',
                 'bulk-import.index',
-                'bulk-import.*'
+                'bulk-import.*',
+                'bulk_import.manage|assets.create'
             );
 
             if ($roleAccess->financialEdit($user)) {
@@ -364,7 +371,7 @@ $this->push(
                     'راه‌اندازی اولیه و اطلاعات پایه',
                     'initial-setup.index',
                     'initial-setup.*',
-                    'assets.create'
+                    'initial_setup.manage|assets.create'
                 );
             }
         }
@@ -482,6 +489,7 @@ $this->push(
         $workspace = [];
         $this->push($workspace, $user, 'مرکز گزارش‌ها', 'reports.index', 'reports.index', 'reports.view');
         if ($roleAccess->financial($user)) {
+            $this->push($workspace, $user, 'گزارش استهلاک اموال', 'reports.depreciation', 'reports.depreciation*', 'reports.view');
             $this->push($workspace, $user, 'گزارش تعمیر و نگهداری', 'reports.repairs', 'reports.repairs', 'reports.view');
         }
         $this->push($workspace, $user, 'نمودارهای من', 'workspace.charts', 'workspace.charts*', 'reports.view');
@@ -576,8 +584,8 @@ $this->push(
         if (
             $permission !== null
             &&
-            !$user->hasPermission(
-                $permission
+            !$user->hasAnyPermission(
+                explode('|', $permission)
             )
         ) {
             return;

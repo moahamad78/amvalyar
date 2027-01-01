@@ -512,7 +512,7 @@ Route::get('/asset-transactions', [
 ])
     ->middleware([
         EnsureActiveLoginSession::class,
-        'permission:assets.view',
+        'permission:asset_transactions.view,assets.view',
     ])
     ->name('asset-transactions.index');
 
@@ -573,6 +573,26 @@ Route::get('/reports/export', ReportExportController::class)
 Route::get('/reports/repairs', AssetRepairReportController::class)
     ->middleware([EnsureActiveLoginSession::class, 'permission:reports.view'])
     ->name('reports.repairs');
+
+Route::get('/reports/depreciation', [
+    ReportController::class,
+    'depreciation',
+])
+    ->middleware([
+        EnsureActiveLoginSession::class,
+        'permission:reports.view',
+    ])
+    ->name('reports.depreciation');
+
+Route::get('/reports/depreciation/print', [
+    ReportController::class,
+    'printDepreciation',
+])
+    ->middleware([
+        EnsureActiveLoginSession::class,
+        'permission:reports.view',
+    ])
+    ->name('reports.depreciation.print');
 
 /*
 |--------------------------------------------------------------------------
@@ -1098,7 +1118,7 @@ Route::get('/delivery-disputes', [
 ])
     ->middleware([
         EnsureActiveLoginSession::class,
-        'permission:approvals.act',
+        'permission:delivery_disputes.view,approvals.act',
     ])
     ->name('delivery-disputes.index');
 
@@ -1108,7 +1128,7 @@ Route::get('/delivery-disputes/{deliveryDispute}', [
 ])
     ->middleware([
         EnsureActiveLoginSession::class,
-        'permission:approvals.act',
+        'permission:delivery_disputes.view,approvals.act',
     ])
     ->name('delivery-disputes.show');
 
@@ -1118,7 +1138,7 @@ Route::post('/approvals/{step}/delivery-dispute', [
 ])
     ->middleware([
         EnsureActiveLoginSession::class,
-        'permission:approvals.act',
+        'permission:delivery_disputes.manage,approvals.act',
     ])
     ->name('delivery-disputes.store');
 Route::post('/delivery-disputes/{deliveryDispute}/warehouse-receive', [
@@ -1127,7 +1147,7 @@ Route::post('/delivery-disputes/{deliveryDispute}/warehouse-receive', [
 ])
     ->middleware([
         EnsureActiveLoginSession::class,
-        'permission:approvals.act',
+        'permission:delivery_disputes.manage,approvals.act',
     ])
     ->name('delivery-disputes.warehouse-receive');
 Route::post('/delivery-disputes/{deliveryDispute}/allocate-replacements', [
@@ -1136,7 +1156,7 @@ Route::post('/delivery-disputes/{deliveryDispute}/allocate-replacements', [
 ])
     ->middleware([
         EnsureActiveLoginSession::class,
-        'permission:approvals.act',
+        'permission:delivery_disputes.manage,approvals.act',
     ])
     ->name('delivery-disputes.allocate-replacements');
 Route::post('/delivery-disputes/{deliveryDispute}/redeliver-replacement', [
@@ -1145,7 +1165,7 @@ Route::post('/delivery-disputes/{deliveryDispute}/redeliver-replacement', [
 ])
     ->middleware([
         EnsureActiveLoginSession::class,
-        'permission:approvals.act',
+        'permission:delivery_disputes.manage,approvals.act',
     ])
     ->name('delivery-disputes.redeliver-replacement');
 
@@ -1789,7 +1809,7 @@ Route::get(
 )
     ->middleware([
         EnsureActiveLoginSession::class,
-        'permission:approvals.view',
+        'permission:specialist_approvals.view,approvals.view',
     ])
     ->name(
         'specialist-approvals.index'
@@ -1804,7 +1824,7 @@ Route::get(
 )
     ->middleware([
         EnsureActiveLoginSession::class,
-        'permission:approvals.view',
+        'permission:specialist_approvals.view,approvals.view',
     ])
     ->name(
         'specialist-approvals.show'
@@ -1819,7 +1839,7 @@ Route::post(
 )
     ->middleware([
         EnsureActiveLoginSession::class,
-        'permission:approvals.act',
+        'permission:specialist_approvals.act,approvals.act',
     ])
     ->name(
         'specialist-approvals.act'
@@ -1840,7 +1860,7 @@ Route::get(
 )
     ->middleware([
         EnsureActiveLoginSession::class,
-        'permission:approvals.view',
+        'permission:warehouse_recoveries.view,approvals.view',
     ])
     ->name(
         'warehouse-recoveries.index'
@@ -1855,7 +1875,7 @@ Route::get(
 )
     ->middleware([
         EnsureActiveLoginSession::class,
-        'permission:approvals.view',
+        'permission:warehouse_recoveries.view,approvals.view',
     ])
     ->name(
         'warehouse-recoveries.show'
@@ -1870,7 +1890,7 @@ Route::put(
 )
     ->middleware([
         EnsureActiveLoginSession::class,
-        'permission:approvals.act',
+        'permission:warehouse_recoveries.act,approvals.act',
     ])
     ->name(
         'warehouse-recoveries.update'
@@ -1891,7 +1911,7 @@ Route::get(
 )
     ->middleware([
         EnsureActiveLoginSession::class,
-        'permission:asset_completeness.view',
+        'permission:asset_manager_requests.view,asset_completeness.view',
     ])
     ->name(
         'asset-manager-requests.index'
@@ -1906,7 +1926,7 @@ Route::get(
 )
     ->middleware([
         EnsureActiveLoginSession::class,
-        'permission:asset_completeness.view',
+        'permission:asset_manager_requests.view,asset_completeness.view',
     ])
     ->name(
         'asset-manager-requests.show'
@@ -1927,7 +1947,7 @@ Route::get(
 )
     ->middleware([
         EnsureActiveLoginSession::class,
-        'permission:approvals.view',
+        'permission:final_warehouse_deliveries.view,approvals.view',
     ])
     ->name(
         'final-warehouse-deliveries.index'
@@ -1942,7 +1962,7 @@ Route::get(
 )
     ->middleware([
         EnsureActiveLoginSession::class,
-        'permission:approvals.view',
+        'permission:final_warehouse_deliveries.view,approvals.view',
     ])
     ->name(
         'final-warehouse-deliveries.history'
@@ -1957,7 +1977,7 @@ Route::get(
 )
     ->middleware([
         EnsureActiveLoginSession::class,
-        'permission:approvals.view',
+        'permission:final_warehouse_deliveries.view,approvals.view',
     ])
     ->name(
         'final-warehouse-deliveries.show'
@@ -1972,7 +1992,7 @@ Route::get(
 )
     ->middleware([
         EnsureActiveLoginSession::class,
-        'permission:approvals.view',
+        'permission:final_warehouse_deliveries.view,approvals.view',
     ])
     ->name(
         'final-warehouse-deliveries.receipt'
@@ -2023,7 +2043,7 @@ Route::middleware([
     Route::get(
         '/task-center',
         [TaskCenterController::class, 'index']
-    )->name('task-center.index');
+    )->middleware('permission:task_center.view')->name('task-center.index');
 
 });
 
@@ -2034,7 +2054,7 @@ Route::middleware([
     Route::get(
         '/operational-alerts',
         [OperationalAlertController::class, 'index']
-    )->name('operational-alerts.index');
+    )->middleware('permission:operational_alerts.view')->name('operational-alerts.index');
 
 });
 
@@ -2258,7 +2278,7 @@ Route::post(
 )
     ->middleware([
         EnsureActiveLoginSession::class,
-        'permission:approvals.view',
+        'permission:final_warehouse_deliveries.view,approvals.view',
     ])
     ->name('final-warehouse-deliveries.plates.preview');
 

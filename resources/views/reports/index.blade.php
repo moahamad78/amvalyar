@@ -3,7 +3,6 @@
 @section('title', 'گزارش‌های اموال')
 
 @section('content')
-@if($canViewFinancial)<div class="container-fluid mb-3"><a class="btn btn-outline-primary" href="{{ route('reports.repairs') }}">گزارش تعمیر و نگهداری</a></div>@endif
 @php
     $statusLabels = [
         'warehouse' => 'موجود در انبار',
@@ -20,25 +19,62 @@
 @endphp
 
 <div class="container">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3">
         <div>
             <h1 class="h3 mb-1">مرکز گزارش‌های اموال</h1>
             <div class="text-muted">
-                گزارش وضعیت و گردش اموال{{ $canViewFinancial ? ' و ارزش خرید' : '' }}
+                گزارش وضعیت و گردش اموال{{ $canViewFinancial ? ' و ارزش خرید' : '' }} — با فیلتر پرسنل، واحد/بخش، سایت/ساختمان و موقعیت مکانی
             </div>
         </div>
 
-        @if($currentUser->isSuperAdmin() || $currentUser->hasPermission('reports.export'))
-            <a
-                href="{{ route('reports.export', request()->query()) }}"
-                class="btn btn-success"
-            >
-                خروجی Excel از همین فیلتر
-            </a>
-        @endif
-        @if($currentUser->isSuperAdmin() || $currentUser->hasPermission('reports.view'))
-            <a href="{{ route('reports.print', request()->query()) }}" target="_blank" class="btn btn-outline-secondary">چاپ / ذخیره PDF</a>
-        @endif
+        <div class="d-flex flex-wrap gap-2">
+            @if($currentUser->isSuperAdmin() || $currentUser->hasPermission('reports.export'))
+                <a
+                    href="{{ route('reports.export', request()->query()) }}"
+                    class="btn btn-success"
+                >
+                    <i class="bi bi-file-earmark-excel" aria-hidden="true"></i>
+                    خروجی Excel از همین فیلتر
+                </a>
+            @endif
+            @if($currentUser->isSuperAdmin() || $currentUser->hasPermission('reports.view'))
+                <a href="{{ route('reports.print', request()->query()) }}" target="_blank" class="btn btn-outline-secondary">
+                    <i class="bi bi-printer" aria-hidden="true"></i>
+                    چاپ / ذخیره PDF
+                </a>
+            @endif
+        </div>
+    </div>
+
+    @include('reports.partials.tabs', ['active' => 'assets', 'canViewFinancial' => $canViewFinancial])
+
+    <div class="row g-3 mb-4">
+        @php
+            $reportCards = [
+                ['title' => 'گزارش جامع اموال', 'description' => 'فیلتر و تحلیل دارایی‌ها، گردش اموال و نمودار توزیع', 'icon' => 'box-seam', 'route' => route('reports.index'), 'visible' => true, 'color' => 'primary'],
+                ['title' => 'گزارش استهلاک اموال', 'description' => 'استهلاک خط مستقیم به تفکیک پرسنل، بخش، ساختمان و موقعیت', 'icon' => 'calculator', 'route' => route('reports.depreciation'), 'visible' => $canViewFinancial, 'color' => 'danger'],
+                ['title' => 'گزارش تعمیر و نگهداری', 'description' => 'وضعیت درخواست‌ها و هزینه‌های تعمیر اموال', 'icon' => 'wrench-adjustable', 'route' => route('reports.repairs'), 'visible' => $canViewFinancial, 'color' => 'warning'],
+                ['title' => 'نمودارهای من', 'description' => 'ساخت و ذخیره نمودارهای دلخواه از داده‌های اموال', 'icon' => 'pie-chart', 'route' => route('workspace.charts'), 'visible' => true, 'color' => 'info'],
+            ];
+        @endphp
+        @foreach($reportCards as $card)
+            @if($card['visible'])
+                <div class="col-xl-3 col-md-6">
+                    <a href="{{ $card['route'] }}" class="card border-0 shadow-sm h-100 text-decoration-none text-body report-card">
+                        <div class="card-body d-flex gap-3 align-items-start">
+                            <span class="d-grid text-{{ $card['color'] }}"
+                                  style="width:42px;height:42px;flex:0 0 42px;place-items:center;border-radius:12px;background:color-mix(in srgb, currentColor 12%, #fff);">
+                                <i class="bi bi-{{ $card['icon'] }} fs-5" aria-hidden="true"></i>
+                            </span>
+                            <div>
+                                <div class="fw-semibold">{{ $card['title'] }}</div>
+                                <div class="small text-muted mt-1">{{ $card['description'] }}</div>
+                            </div>
+                        </div>
+                    </a>
+                </div>
+            @endif
+        @endforeach
     </div>
 
     <div class="card border-0 shadow-sm mb-4">

@@ -16,17 +16,20 @@ final class EnsureWorkspaceAccess
         }
         $route = (string) $request->route()?->getName();
         $access = app(RoleAccessService::class);
-        if (str_starts_with($route, 'initial-setup.') || str_starts_with($route, 'bulk-import.')) {
-            abort_unless($user->hasPermission('assets.create'), 403);
+        if (str_starts_with($route, 'initial-setup.')) {
+            abort_unless($user->hasAnyPermission(['initial_setup.manage', 'assets.create']), 403);
+        }
+        if (str_starts_with($route, 'bulk-import.')) {
+            abort_unless($user->hasAnyPermission(['bulk_import.manage', 'assets.create']), 403);
         }
         if (str_starts_with($route, 'organizational-assets.')) {
-            abort_unless($user->hasPermission('assets.view') && $access->scope($user) !== 'self', 403);
+            abort_unless($user->hasAnyPermission(['organizational_assets.view', 'assets.view']) && $access->scope($user) !== 'self', 403);
         }
         if (str_starts_with($route, 'asset-reference.')) {
             abort_unless($user->hasPermission('asset_types.manage'), 403);
         }
         if (str_starts_with($route, 'operational-alerts.')) {
-            abort_unless($access->scope($user) !== 'self', 403);
+            abort_unless($user->hasPermission('operational_alerts.view') && $access->scope($user) !== 'self', 403);
         }
         if (str_starts_with($route, 'reports.repairs')) {
             abort_unless($access->financial($user), 403);

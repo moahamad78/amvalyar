@@ -8,6 +8,8 @@ use App\Models\Asset;
 use App\Models\AssetCategory;
 use App\Models\AssetTransaction;
 use App\Models\Company;
+use App\Services\AssetDepreciationReportService;
+use App\Services\RoleAccessService;
 use App\Support\JalaliDate;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -101,6 +103,39 @@ final class ReportController extends Controller
             'selectedCompanyId' => $companyId,
             'currentUser' => $user,
             'canViewFinancial' => $canViewFinancial,
+        ]);
+    }
+
+    public function depreciation(
+        Request $request,
+        AssetDepreciationReportService $report
+    ): View {
+        $user = $request->user();
+        abort_if($user === null, 401);
+        abort_unless($user->isSuperAdmin() || $user->hasPermission('reports.view'), 403);
+        abort_unless(app(RoleAccessService::class)->financial($user), 403);
+
+        return view('reports.depreciation', [
+            ...$report->build($request, true),
+            'currentUser' => $user,
+            'canViewFinancial' => true,
+        ]);
+    }
+
+    public function printDepreciation(
+        Request $request,
+        AssetDepreciationReportService $report
+    ): View {
+        $user = $request->user();
+        abort_if($user === null, 401);
+        abort_unless($user->isSuperAdmin() || $user->hasPermission('reports.view'), 403);
+        abort_unless(app(RoleAccessService::class)->financial($user), 403);
+
+        $data = $report->build($request, false);
+
+        return view('reports.depreciation-print', [
+            ...$data,
+            'generatedAt' => now(),
         ]);
     }
 

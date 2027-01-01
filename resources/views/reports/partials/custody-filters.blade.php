@@ -1,7 +1,7 @@
 @foreach([
-    'employee_id' => ['تحویل‌گیرنده', $employees, 'display_name'],
-    'department_id' => ['واحد سازمانی محل استقرار مال', $departments, 'name'],
-    'site_id' => ['سایت', $sites, 'name'],
+    'employee_id' => ['پرسنل (تحویل‌گیرنده)', $employees, 'display_name'],
+    'department_id' => ['واحد سازمانی / بخش', $departments, 'name'],
+    'site_id' => ['سایت / ساختمان', $sites, 'name'],
     'location_id' => ['موقعیت مکانی', $locations, 'name'],
 ] as $name => [$label, $options, $nameField])
 <div class="col-lg-3 col-md-6">

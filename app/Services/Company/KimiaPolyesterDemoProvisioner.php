@@ -319,13 +319,16 @@ final class KimiaPolyesterDemoProvisioner
             'asset_manager' => ['مدیر اموال', self::ASSET_MANAGER_PERMISSIONS],
         ];
 
+        $registry = app(PermissionRegistryService::class);
+
         $result = [];
         foreach ($definitions as $name => [$displayName, $permissions]) {
             $role = Role::withoutGlobalScopes()->updateOrCreate(
                 ['company_id' => $company->id, 'name' => $name],
                 ['display_name' => $displayName, 'description' => 'نقش اختصاصی دمو بر اساس KPQ-FI-WI-001', 'is_active' => true, 'is_system' => false]
             );
-            $role->permissions()->sync($all->only($permissions)->values()->all());
+            $expanded = $registry->expandLegacyPermissions($name, $permissions);
+            $role->permissions()->sync($all->only($expanded)->values()->all());
             $result[$name] = $role;
         }
 
@@ -464,13 +467,16 @@ final class KimiaPolyesterDemoProvisioner
             'asset_manager' => ['مدیر اموال', self::ASSET_MANAGER_PERMISSIONS],
         ];
 
+        $registry = app(PermissionRegistryService::class);
+
         foreach ($definitions as $name => [$displayName, $permissions]) {
             $role = Role::withoutGlobalScopes()->updateOrCreate(
                 ['company_id' => $company->id, 'name' => $name],
                 ['display_name' => $displayName, 'description' => 'نقش عملیاتی دمو', 'is_active' => true, 'is_system' => false]
             );
+            $expanded = $registry->expandLegacyPermissions($name, $permissions);
             $role->permissions()->syncWithoutDetaching(
-                $all->only($permissions)->values()->all()
+                $all->only($expanded)->values()->all()
             );
 
             $username = 'kimia.'.str_replace('_', '.', $name);

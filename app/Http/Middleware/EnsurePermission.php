@@ -13,7 +13,7 @@ class EnsurePermission
     public function handle(
         Request $request,
         Closure $next,
-        string $permission
+        string ...$permissions
     ): Response {
         $user = $request->user();
 
@@ -23,9 +23,12 @@ class EnsurePermission
             abort(401);
         }
 
+        $permissions = array_values(array_filter($permissions, fn (string $name): bool => $name !== ''));
+
         if (
-            ! $user->hasPermission(
-                $permission
+            $permissions !== []
+            && ! $user->hasAnyPermission(
+                $permissions
             )
         ) {
             abort(403);

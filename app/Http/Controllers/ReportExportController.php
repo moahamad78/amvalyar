@@ -8,6 +8,7 @@ use App\Models\Asset;
 use App\Models\AssetCategory;
 use App\Models\AssetTransaction;
 use App\Models\Company;
+use App\Services\AssetDepreciationService;
 use App\Services\AssetReportFilters;
 use App\Services\AuditLogService;
 use App\Services\RoleAccessService;
@@ -292,6 +293,15 @@ final class ReportExportController extends Controller
             transactions: $transactions,
             companyNames: $companyNames
         );
+
+        if ($canViewFinancial) {
+            $depreciationSheet = $spreadsheet->createSheet();
+            $depreciationSheet->setTitle('استهلاک اموال');
+            $this->buildDepreciationSheet(
+                sheet: $depreciationSheet,
+                assets: $assets
+            );
+        }
 
         $spreadsheet->setActiveSheetIndex(
             0
@@ -798,6 +808,70 @@ final class ReportExportController extends Controller
         $this->styleDataSheet(
             sheet: $sheet,
             headerRange: 'A1:T1'
+        );
+    }
+
+    private function buildDepreciationSheet(
+        Worksheet $sheet,
+        $assets
+    ): void {
+        $service = app(AssetDepreciationService::class);
+        $deliveryDates = $service->firstDeliveryDates(
+            $assets->pluck('id')->map(fn ($id): int => (int) $id)->all()
+        );
+
+        $headers = [
+            'ردیف',
+            'کد اموال',
+            'کد انبار',
+            'عنوان',
+            'پرسنل (تحویل‌گیرنده)',
+            'واحد سازمانی / بخش',
+            'سایت / ساختمان',
+            'موقعیت مکانی',
+            'تاریخ تحصیل',
+            'بهای تحصیل (ریال)',
+            'عمر مفید (سال)',
+            'تاریخ شروع استهلاک',
+            'استهلاک سالانه (ریال)',
+            'استهلاک انباشته (ریال)',
+            'ارزش دفتری (ریال)',
+            'درصد استهلاک',
+            'وضعیت',
+        ];
+
+        $sheet->fromArray($headers, null, 'A1');
+
+        $row = 2;
+        foreach ($assets as $index => $asset) {
+            $dep = $service->calculate($asset, $deliveryDates[(int) $asset->id] ?? null);
+
+            $sheet->fromArray([
+                $index + 1,
+                $asset->asset_code ?? '-',
+                $asset->inventory_code ?? '-',
+                $asset->title,
+                $asset->custodyEmployee?->display_name ?? '-',
+                $asset->custodyDepartment?->name ?? '-',
+                $asset->currentSite?->name ?? '-',
+                $asset->currentLocation?->name ?? '-',
+                JalaliDate::date($asset->purchase_date),
+                (float) $dep['purchase_price'],
+                $dep['useful_life_years'] ?? '-',
+                $dep['start_date'] !== null ? JalaliDate::date($dep['start_date']) : '-',
+                (float) $dep['annual_depreciation'],
+                (float) $dep['accumulated_depreciation'],
+                (float) $dep['book_value'],
+                $dep['depreciation_percentage'].'%',
+                $dep['status_label'],
+            ], null, "A{$row}");
+
+            $row++;
+        }
+
+        $this->styleDataSheet(
+            sheet: $sheet,
+            headerRange: 'A1:Q1'
         );
     }
 

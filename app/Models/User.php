@@ -91,6 +91,7 @@ class User extends Authenticatable
             return true;
         }
         if ($this->hasRole('employee') && !in_array($permissionName, [
+            'task_center.view',
             'assets.view', 'assets.transfer', 'assets.return',
             'inventory_requests.view', 'inventory_requests.create',
             'inventory_requests.edit', 'inventory_requests.submit',

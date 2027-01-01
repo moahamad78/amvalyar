@@ -2,11 +2,19 @@
 
 namespace App\Services;
 
-use App\Models\{Asset, AssetCategory, Department, Employee, Site};
+use App\Models\{Asset, AssetCategory, Department, Employee, Location, Site};
 
 final class AssetAnalytics
 {
-    public const GROUPS = ['category' => 'دسته اموال', 'department' => 'واحد سازمانی', 'site' => 'سایت', 'employee' => 'تحویل‌گیرنده', 'status' => 'وضعیت', 'custody' => 'نوع تحویل'];
+    public const GROUPS = [
+        'category' => 'دسته اموال',
+        'department' => 'واحد سازمانی / بخش',
+        'site' => 'سایت / ساختمان',
+        'location' => 'موقعیت مکانی',
+        'employee' => 'پرسنل (تحویل‌گیرنده)',
+        'status' => 'وضعیت',
+        'custody' => 'نوع تحویل',
+    ];
 
     public function chart(array $definition, array $filters = []): array
     {
@@ -14,8 +22,8 @@ final class AssetAnalytics
             abort_unless(app(RoleAccessService::class)->financial(auth()->user()), 403);
         }
         $group = $definition['group'];
-        $columns = ['status' => 'status', 'custody' => 'custody_type', 'category' => 'asset_category_id', 'site' => 'current_site_id', 'department' => 'custody_department_id', 'employee' => 'custody_employee_id'];
-        $filterKeys = ['status' => 'status', 'custody' => 'custody_type', 'category' => 'category_id', 'site' => 'site_id', 'department' => 'department_id', 'employee' => 'employee_id'];
+        $columns = ['status' => 'status', 'custody' => 'custody_type', 'category' => 'asset_category_id', 'site' => 'current_site_id', 'location' => 'current_location_id', 'department' => 'custody_department_id', 'employee' => 'custody_employee_id'];
+        $filterKeys = ['status' => 'status', 'custody' => 'custody_type', 'category' => 'category_id', 'site' => 'site_id', 'location' => 'location_id', 'department' => 'department_id', 'employee' => 'employee_id'];
         $column = $columns[$group];
         $query = app(AssetReportFilters::class)->apply(Asset::query(), $filters);
         $aggregate = $definition['metric'] === 'value' ? 'SUM(COALESCE(purchase_price,0))' : 'COUNT(*)';
@@ -23,6 +31,7 @@ final class AssetAnalytics
         $labels = match ($group) {
             'category' => AssetCategory::query()->pluck('name', 'id'),
             'site' => Site::query()->pluck('name', 'id'),
+            'location' => Location::query()->pluck('name', 'id'),
             'department' => Department::query()->pluck('name', 'id'),
             'employee' => Employee::query()->pluck('display_name', 'id'),
             default => collect(['warehouse' => 'انبار', 'assigned' => 'تحویل‌شده', 'destroyed' => 'اسقاط', 'employee' => 'پرسنلی', 'organization' => 'سازمانی', 'user' => 'کاربری']),

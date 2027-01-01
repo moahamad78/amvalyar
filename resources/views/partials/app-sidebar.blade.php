@@ -1,11 +1,13 @@
 @php
     $sidebarGroups = app(\App\Services\NavigationService::class)->forUser($currentUser);
 
-    $operationalAlertCount =
-        app(\App\Services\RoleAccessService::class)->scope($currentUser) !== 'self'
-        && \Illuminate\Support\Facades\Route::has('operational-alerts.index')
-            ? app(\App\Services\OperationalAlertService::class)->countFor($currentUser)
-            : 0;
+    $canSeeOperationalAlerts = $currentUser->hasPermission('operational_alerts.view')
+        && app(\App\Services\RoleAccessService::class)->scope($currentUser) !== 'self'
+        && \Illuminate\Support\Facades\Route::has('operational-alerts.index');
+
+    $operationalAlertCount = $canSeeOperationalAlerts
+        ? app(\App\Services\OperationalAlertService::class)->countFor($currentUser)
+        : 0;
 
     $groupIcons = [
         'کارهای من' => 'check2-square',
@@ -52,6 +54,7 @@
         'roles.index' => 'shield-lock',
         'workflows.index' => 'diagram-3',
         'reports.index' => 'bar-chart-line',
+        'reports.depreciation' => 'calculator',
         'reports.repairs' => 'wrench-adjustable',
         'workspace.charts' => 'pie-chart',
         'workspace.history' => 'clock-history',
@@ -134,10 +137,7 @@
         </a>
 
 
-        @if(
-            app(\App\Services\RoleAccessService::class)->scope($currentUser) !== 'self'
-            && \Illuminate\Support\Facades\Route::has('operational-alerts.index')
-        )
+        @if($canSeeOperationalAlerts)
 
             <a
                 href="{{ route('operational-alerts.index') }}"
